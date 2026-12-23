@@ -3,7 +3,10 @@ const profileForm = document.querySelector("#profile-form");
 const taskForm = document.querySelector("#task-form");
 const statusMessage = document.querySelector("#status");
 const resultOutput = document.querySelector("#result");
+const taskList = document.querySelector("#task-list");
+const taskDetail = document.querySelector("#task-detail");
 const taskButton = document.querySelector("#submit-task");
+const refreshTasksButton = document.querySelector("#refresh-tasks");
 let pendingTaskRequest = null;
 
 function showStatus(message, isError = false) {
@@ -29,6 +32,7 @@ async function requestJson(path, options) {
 
 async function refreshProfiles(selectedId) {
     const profiles = await requestJson("/api/profiles");
+    const previousSelection = selectedId ?? profileSelect.value;
     profileSelect.replaceChildren();
 
     for (const profile of profiles) {
@@ -38,8 +42,10 @@ async function refreshProfiles(selectedId) {
         profileSelect.append(option);
     }
 
-    if (selectedId) {
-        profileSelect.value = selectedId;
+    if (profiles.some((profile) => profile.profileId === previousSelection)) {
+        profileSelect.value = previousSelection;
+    } else if (profiles.length > 0) {
+        profileSelect.selectedIndex = 0;
     }
 
     taskButton.disabled = profiles.length === 0;
@@ -48,7 +54,54 @@ async function refreshProfiles(selectedId) {
     } else {
         showStatus(`${profiles.length} perfil(es) disponible(s).`);
     }
+
+    await refreshTasks();
 }
+
+async function showTaskDetail(taskId) {
+    const profileId = profileSelect.value;
+    const task = await requestJson(
+        `/api/tasks/${encodeURIComponent(taskId)}?profileId=${encodeURIComponent(profileId)}`,
+    );
+    taskDetail.textContent = JSON.stringify(task, null, 2);
+}
+
+async function refreshTasks() {
+    const profileId = profileSelect.value;
+    taskList.replaceChildren();
+    taskDetail.textContent = "";
+
+    if (!profileId) {
+        return;
+    }
+
+    const tasks = await requestJson(`/api/tasks?profileId=${encodeURIComponent(profileId)}`);
+    for (const task of tasks) {
+        const item = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = `${task.title} — ${task.status}`;
+        button.addEventListener("click", async () => {
+            try {
+                await showTaskDetail(task.taskId);
+            } catch (error) {
+                showStatus(error.message, true);
+            }
+        });
+        item.append(button);
+        taskList.append(item);
+    }
+
+    showStatus(`${tasks.length} tarea(s) en este perfil.`);
+}
+
+profileSelect.addEventListener("change", () => {
+    refreshTasks().catch((error) => showStatus(error.message, true));
+});
+
+refreshTasksButton.addEventListener("click", () => {
+    refreshTasks().catch((error) => showStatus(error.message, true));
+});
 
 profileForm.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -92,6 +145,7 @@ taskForm.addEventListener("submit", async (event) => {
             body: JSON.stringify({ requestId: pendingTaskRequest.requestId, ...pendingTaskRequest.payload }),
         });
         pendingTaskRequest = null;
+        await refreshTasks();
         taskForm.reset();
         showStatus(result.alreadyExists ? "La solicitud ya había sido procesada." : "Tarea guardada en el Workspace.");
         resultOutput.textContent = JSON.stringify(result, null, 2);

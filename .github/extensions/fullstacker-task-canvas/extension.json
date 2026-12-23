@@ -66,6 +66,40 @@
             "required": ["requestId", "profileId", "title"],
             "additionalProperties": false
           }
+        },
+        {
+          "name": "list_tasks",
+          "description": "List tasks in a Workspace profile, newest first.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "profileId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": ["profileId"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "get_task",
+          "description": "Get task details by profile and task ID.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "profileId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "taskId": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": ["profileId", "taskId"],
+            "additionalProperties": false
+          }
         }
       ]
     }

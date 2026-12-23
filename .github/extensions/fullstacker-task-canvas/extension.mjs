@@ -12,6 +12,7 @@ const servers = new Map();
 const instanceConfigurations = new Map();
 const sessionConfigurations = new Map();
 const maximumRequestBytes = 32 * 1024;
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const [declaration] = manifest.canvases;
 
 class HttpError extends Error {
@@ -103,7 +104,17 @@ async function ensureCoreServer(session, configuration) {
         return;
     }
 
-    await session.rpc.mcp.startServer({ serverName, config: configuration.config });
+    const { servers } = await session.rpc.mcp.list();
+    const configuredServer = servers.find((server) => server.name === serverName);
+    if (configuredServer?.status === "disabled") {
+        throw new CanvasError("core_server_disabled", "The Fullstacker Core MCP server is disabled for this session.");
+    }
+
+    if (configuredServer && configuredServer.status !== "not_configured") {
+        await session.rpc.mcp.restartServer({ serverName, config: configuration.config });
+    } else {
+        await session.rpc.mcp.startServer({ serverName, config: configuration.config });
+    }
     sessionConfigurations.set(session.sessionId, configuration);
 }
 
@@ -205,6 +216,33 @@ async function handleRequest(request, response, entry) {
             return;
         }
 
+        if (request.method === "GET" && requestUrl.pathname === "/api/tasks") {
+            const profileId = requestUrl.searchParams.get("profileId");
+            if (!profileId || !uuidPattern.test(profileId)) {
+                throw new HttpError(400, "A valid profileId is required.");
+            }
+
+            const tasks = await callCoreTool(entry.session, "list_tasks", { profileId });
+            sendJson(response, 200, tasks);
+            return;
+        }
+
+        const taskRouteMatch = /^\/api\/tasks\/([^/]+)$/.exec(requestUrl.pathname);
+        if (request.method === "GET" && taskRouteMatch) {
+            const profileId = requestUrl.searchParams.get("profileId");
+            const taskId = taskRouteMatch[1];
+            if (!profileId || !uuidPattern.test(profileId) || !uuidPattern.test(taskId)) {
+                throw new HttpError(400, "A valid profileId and taskId are required.");
+            }
+
+            const task = await callCoreTool(entry.session, "get_task", { profileId, taskId });
+            if (!task) {
+                throw new HttpError(404, "Task not found in this profile.");
+            }
+            sendJson(response, 200, task);
+            return;
+        }
+
         if (request.method !== "POST") {
             throw new HttpError(404, "Route not found.");
         }
@@ -289,6 +327,8 @@ const actionHandlers = {
     list_profiles: async (ctx) => invokeCoreAction(ctx, "list_profiles", {}),
     create_profile: async (ctx) => invokeCoreAction(ctx, "create_profile", ctx.input),
     create_task: async (ctx) => invokeCoreAction(ctx, "create_task", ctx.input),
+    list_tasks: async (ctx) => invokeCoreAction(ctx, "list_tasks", ctx.input),
+    get_task: async (ctx) => invokeCoreAction(ctx, "get_task", ctx.input),
 };
 
 await joinSession({

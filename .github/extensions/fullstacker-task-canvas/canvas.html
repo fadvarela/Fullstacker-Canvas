@@ -85,6 +85,15 @@
         overflow-wrap: anywhere;
         font-family: var(--font-mono, Consolas, monospace);
       }
+
+      #task-list {
+        padding-left: 1.25rem;
+      }
+
+      #task-list button {
+        margin: 0.25rem 0;
+        text-align: left;
+      }
     </style>
   </head>
   <body>
@@ -112,6 +121,14 @@
           <textarea id="task-description" name="description" maxlength="4000"></textarea>
           <button id="submit-task" type="submit">Crear tarea</button>
         </form>
+      </section>
+
+      <section>
+        <h2>Tareas del perfil</h2>
+        <button id="refresh-tasks" type="button">Actualizar listado</button>
+        <ul id="task-list" aria-live="polite"></ul>
+        <h3>Detalle</h3>
+        <pre id="task-detail" aria-live="polite"></pre>
       </section>
 
       <p id="status" role="status" aria-live="polite"></p>

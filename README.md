@@ -1,6 +1,6 @@
 # Fullstacker Canvas
 
-The project-scoped extension at `.github\extensions\fullstacker-task-canvas` provides a small profile and task creation UI. It calls the Fullstacker Core MCP server through the Copilot session runtime; the renderer does not access Workspace files.
+The project-scoped extension at `.github\extensions\fullstacker-task-canvas` provides profile and task creation, task listing by profile, and task detail lookup. It calls the Fullstacker Core MCP server through the Copilot session runtime; the renderer does not access Workspace files.
 
 ## Local development
 
