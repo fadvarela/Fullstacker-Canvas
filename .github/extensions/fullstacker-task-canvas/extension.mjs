@@ -1,0 +1,339 @@
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { CanvasError, createCanvas, joinSession } from "@microsoft/copilot-sdk/extension";
+import manifest from "./extension.json" with { type: "json" };
+
+const extensionDirectory = dirname(fileURLToPath(import.meta.url));
+const html = await readFile(join(extensionDirectory, "canvas.html"), "utf8");
+const clientScript = await readFile(join(extensionDirectory, "canvas.js"), "utf8");
+const servers = new Map();
+const instanceConfigurations = new Map();
+const sessionConfigurations = new Map();
+const maximumRequestBytes = 32 * 1024;
+const [declaration] = manifest.canvases;
+
+class HttpError extends Error {
+    constructor(statusCode, message) {
+        super(message);
+        this.statusCode = statusCode;
+    }
+}
+
+class CoreToolError extends Error {}
+
+function getWorkspaceRoot(input) {
+    const workspaceRoot = typeof input?.workspaceRoot === "string" ? input.workspaceRoot.trim() : "";
+    if (!workspaceRoot) {
+        throw new CanvasError("workspace_root_required", "Open the canvas with a configured Workspace path.");
+    }
+
+    return resolve(workspaceRoot);
+}
+
+function getCoreServerName(session) {
+    return `fullstacker-core-${session.sessionId.replaceAll("-", "").slice(0, 12)}-tasks-v1`;
+}
+
+function samePath(first, second) {
+    const firstPath = resolve(first);
+    const secondPath = resolve(second);
+    return process.platform === "win32"
+        ? firstPath.toLowerCase() === secondPath.toLowerCase()
+        : firstPath === secondPath;
+}
+
+function getCoreConfiguration(workspaceRoot, workingDirectory) {
+    if (typeof workingDirectory !== "string" || !workingDirectory) {
+        throw new CanvasError("working_directory_unavailable", "The session working directory is unavailable.");
+    }
+
+    const fullstackerRoot = resolve(workingDirectory, "..");
+    const coreRoot = join(fullstackerRoot, "Fullstacker-Agent-Core");
+    const hostDll = join(
+        coreRoot,
+        "src",
+        "Fullstacker.Agent.McpHost",
+        "bin",
+        "Debug",
+        "net10.0",
+        "Fullstacker.Agent.McpHost.dll",
+    );
+
+    return {
+        workspaceRoot,
+        coreRoot,
+        config: {
+            type: "stdio",
+            command: "dotnet",
+            args: [hostDll],
+            cwd: coreRoot,
+            env: { FULLSTACKER_WORKSPACE_ROOT: workspaceRoot },
+            displayName: "Fullstacker Core",
+        },
+    };
+}
+
+async function ensureCoreServer(session, configuration) {
+    const serverName = getCoreServerName(session);
+    const existing = sessionConfigurations.get(session.sessionId);
+    const { running: isRunning } = await session.rpc.mcp.isServerRunning({ serverName });
+
+    if (isRunning) {
+        if (!existing) {
+            const activeWorkspace = await callCoreTool(session, "get_workspace", {});
+            if (typeof activeWorkspace?.rootPath !== "string"
+                || !samePath(activeWorkspace.rootPath, configuration.workspaceRoot)) {
+                throw new CanvasError(
+                    "core_server_conflict",
+                    "A Fullstacker Core server is already active for a different Workspace.",
+                );
+            }
+
+            sessionConfigurations.set(session.sessionId, configuration);
+            return;
+        }
+
+        if (existing.workspaceRoot !== configuration.workspaceRoot) {
+            await session.rpc.mcp.restartServer({ serverName, config: configuration.config });
+            sessionConfigurations.set(session.sessionId, configuration);
+        }
+
+        return;
+    }
+
+    await session.rpc.mcp.startServer({ serverName, config: configuration.config });
+    sessionConfigurations.set(session.sessionId, configuration);
+}
+
+function toolText(result) {
+    const content = Array.isArray(result?.content) ? result.content : [];
+    return content
+        .filter((item) => item && typeof item.text === "string")
+        .map((item) => item.text)
+        .join("\n");
+}
+
+async function callCoreTool(session, toolName, args) {
+    const result = await session.rpc.mcp.callTool({
+        serverName: getCoreServerName(session),
+        toolName,
+        arguments: args,
+    });
+
+    if (!result) {
+        throw new CoreToolError("The Fullstacker Core MCP server is not connected.");
+    }
+
+    if (result.isError === true) {
+        throw new CoreToolError(toolText(result) || "Fullstacker Core rejected the operation.");
+    }
+
+    if (result.structuredContent !== undefined) {
+        return result.structuredContent;
+    }
+
+    const text = toolText(result);
+    if (!text) {
+        return result;
+    }
+
+    try {
+        return JSON.parse(text);
+    } catch {
+        return text;
+    }
+}
+
+function sendJson(response, statusCode, value) {
+    response.writeHead(statusCode, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+    });
+    response.end(JSON.stringify(value));
+}
+
+async function readJsonBody(request) {
+    const chunks = [];
+    let size = 0;
+
+    for await (const chunk of request) {
+        size += chunk.length;
+        if (size > maximumRequestBytes) {
+            throw new HttpError(413, "Request body is too large.");
+        }
+        chunks.push(chunk);
+    }
+
+    try {
+        return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    } catch {
+        throw new HttpError(400, "Request body must be valid JSON.");
+    }
+}
+
+async function handleRequest(request, response, entry) {
+    try {
+        const requestUrl = new URL(request.url ?? "/", entry.origin);
+        if (request.method === "GET" && requestUrl.pathname === "/") {
+            response.writeHead(200, {
+                "Content-Type": "text/html; charset=utf-8",
+                "Cache-Control": "no-store",
+                "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:",
+                "Referrer-Policy": "no-referrer",
+                "X-Content-Type-Options": "nosniff",
+            });
+            response.end(html);
+            return;
+        }
+
+        if (request.method === "GET" && requestUrl.pathname === "/canvas.js") {
+            response.writeHead(200, {
+                "Content-Type": "text/javascript; charset=utf-8",
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+            });
+            response.end(clientScript);
+            return;
+        }
+
+        if (request.method === "GET" && requestUrl.pathname === "/api/profiles") {
+            const profiles = await callCoreTool(entry.session, "list_profiles", {});
+            sendJson(response, 200, profiles);
+            return;
+        }
+
+        if (request.method !== "POST") {
+            throw new HttpError(404, "Route not found.");
+        }
+
+        if (request.headers.origin !== entry.origin) {
+            throw new HttpError(403, "Cross-origin requests are not allowed.");
+        }
+
+        if (!String(request.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+            throw new HttpError(415, "Content-Type must be application/json.");
+        }
+
+        const body = await readJsonBody(request);
+        if (requestUrl.pathname === "/api/profiles") {
+            const profile = await callCoreTool(entry.session, "create_profile", {
+                displayName: body?.displayName,
+            });
+            sendJson(response, 201, profile);
+            return;
+        }
+
+        if (requestUrl.pathname === "/api/tasks") {
+            const result = await callCoreTool(entry.session, "create_task", {
+                requestId: body?.requestId,
+                profileId: body?.profileId,
+                title: body?.title,
+                description: body?.description ?? "",
+            });
+            sendJson(response, result?.alreadyExists ? 200 : 201, result);
+            return;
+        }
+
+        throw new HttpError(404, "Route not found.");
+    } catch (error) {
+        if (error instanceof HttpError) {
+            sendJson(response, error.statusCode, { error: error.message });
+            return;
+        }
+
+        if (error instanceof CoreToolError) {
+            sendJson(response, 422, { error: error.message });
+            return;
+        }
+
+        await entry.session.log(`Fullstacker Canvas request failed: ${error.message}`, { level: "error" });
+        sendJson(response, 502, { error: "Fullstacker Core could not complete the request. See the session log." });
+    }
+}
+
+async function startHttpServer(instanceId, session) {
+    const entry = { session, origin: "" };
+    const server = createServer((request, response) => {
+        void handleRequest(request, response, entry);
+    });
+
+    await new Promise((resolvePromise, rejectPromise) => {
+        server.once("error", rejectPromise);
+        server.listen(0, "127.0.0.1", resolvePromise);
+    });
+
+    const address = server.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+    entry.origin = `http://127.0.0.1:${port}`;
+    return { server, url: `${entry.origin}/`, instanceId };
+}
+
+function getInstanceConfiguration(ctx) {
+    const configuration = instanceConfigurations.get(ctx.instanceId);
+    if (!configuration) {
+        throw new CanvasError("canvas_not_open", "Open this canvas before invoking its actions.");
+    }
+    return configuration;
+}
+
+async function invokeCoreAction(ctx, toolName, args) {
+    const configuration = getInstanceConfiguration(ctx);
+    await ensureCoreServer(ctx.session, configuration);
+    return callCoreTool(ctx.session, toolName, args);
+}
+
+const actionHandlers = {
+    list_profiles: async (ctx) => invokeCoreAction(ctx, "list_profiles", {}),
+    create_profile: async (ctx) => invokeCoreAction(ctx, "create_profile", ctx.input),
+    create_task: async (ctx) => invokeCoreAction(ctx, "create_task", ctx.input),
+};
+
+await joinSession({
+    canvases: {
+        definitions: [
+            createCanvas({
+                ...declaration,
+                actions: declaration.actions?.map((action) => {
+                    const handler = Object.hasOwn(actionHandlers, action.name)
+                        ? actionHandlers[action.name]
+                        : undefined;
+                    if (typeof handler !== "function") {
+                        throw new Error(`No handler for action "${action.name}" declared in extension.json`);
+                    }
+                    return { ...action, handler };
+                }),
+                open: async (ctx) => {
+                    const workspaceRoot = getWorkspaceRoot(ctx.input);
+                    const configuration = getCoreConfiguration(workspaceRoot, ctx.workingDirectory);
+                    await ensureCoreServer(ctx.session, configuration);
+                    instanceConfigurations.set(ctx.instanceId, configuration);
+
+                    let entry = servers.get(ctx.instanceId);
+                    if (!entry) {
+                        entry = await startHttpServer(ctx.instanceId, ctx.session);
+                        servers.set(ctx.instanceId, entry);
+                    }
+
+                    return {
+                        title: declaration.displayName,
+                        status: workspaceRoot,
+                        url: entry.url,
+                    };
+                },
+                onClose: async (ctx) => {
+                    instanceConfigurations.delete(ctx.instanceId);
+                    const entry = servers.get(ctx.instanceId);
+                    if (entry) {
+                        servers.delete(ctx.instanceId);
+                        await new Promise((resolvePromise, rejectPromise) => {
+                            entry.server.close((error) => error ? rejectPromise(error) : resolvePromise());
+                        });
+                    }
+                },
+            }),
+        ],
+    },
+});

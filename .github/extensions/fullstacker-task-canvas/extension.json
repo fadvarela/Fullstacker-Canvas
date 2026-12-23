@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "initialization": "module",
+  "canvases": [
+    {
+      "id": "fullstacker-task-canvas",
+      "displayName": "Fullstacker Tasks",
+      "description": "Create profiles and tasks through the local Fullstacker Core MCP server.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workspaceRoot": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Configured Fullstacker Workspace directory."
+          }
+        },
+        "required": ["workspaceRoot"],
+        "additionalProperties": false
+      },
+      "actions": [
+        {
+          "name": "list_profiles",
+          "description": "List profiles from the configured Workspace."
+        },
+        {
+          "name": "create_profile",
+          "description": "Create a profile in the configured Workspace.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "displayName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              }
+            },
+            "required": ["displayName"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "create_task",
+          "description": "Create or retrieve an idempotent task in a Workspace profile.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "requestId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "profileId": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 4000
+              }
+            },
+            "required": ["requestId", "profileId", "title"],
+            "additionalProperties": false
+          }
+        }
+      ]
+    }
+  ]
+}
