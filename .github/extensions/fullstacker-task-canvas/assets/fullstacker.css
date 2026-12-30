@@ -1,4 +1,4 @@
-.workspace-label { margin-left: auto; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 50%; }
+.workspace-line { margin: 0.5rem 1rem 0.25rem; font-size: 12px; text-align: left; word-break: break-all; }
 .stack { display: grid; gap: 14px; margin-top: 16px; }
 .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .field { display: grid; gap: 4px; margin-bottom: 10px; }
