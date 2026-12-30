@@ -4,18 +4,17 @@
   "canvases": [
     {
       "id": "fullstacker-task-canvas",
-      "displayName": "Fullstacker Tasks",
-      "description": "Create profiles and tasks through the local Fullstacker Core MCP server.",
+      "displayName": "Fullstacker",
+      "description": "Crea tareas de trabajo en el Workspace de Fullstacker y abre su sesión en Copilot App.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "workspaceRoot": {
             "type": "string",
             "minLength": 1,
-            "description": "Configured Fullstacker Workspace directory."
+            "description": "Directorio Workspace de Fullstacker. Por defecto, la variable FULLSTACKER_WORKSPACE_ROOT."
           }
         },
-        "required": ["workspaceRoot"],
         "additionalProperties": false
       },
       "actions": [
@@ -35,7 +34,9 @@
                 "maxLength": 80
               }
             },
-            "required": ["displayName"],
+            "required": [
+              "displayName"
+            ],
             "additionalProperties": false
           }
         },
@@ -63,7 +64,11 @@
                 "maxLength": 4000
               }
             },
-            "required": ["requestId", "profileId", "title"],
+            "required": [
+              "requestId",
+              "profileId",
+              "title"
+            ],
             "additionalProperties": false
           }
         },
@@ -78,7 +83,9 @@
                 "format": "uuid"
               }
             },
-            "required": ["profileId"],
+            "required": [
+              "profileId"
+            ],
             "additionalProperties": false
           }
         },
@@ -97,11 +104,59 @@
                 "format": "uuid"
               }
             },
-            "required": ["profileId", "taskId"],
+            "required": [
+              "profileId",
+              "taskId"
+            ],
             "additionalProperties": false
           }
+        },
+        {
+          "description": "Crea la sesión de Copilot vinculada a la carpeta de la tarea y la abre en Copilot App.",
+          "inputSchema": {
+            "additionalProperties": false,
+            "properties": {
+              "profileId": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "taskId": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "type": "object",
+            "required": [
+              "profileId",
+              "taskId"
+            ]
+          },
+          "name": "launch_task_session"
+        },
+        {
+          "description": "Lista las sesiones de Copilot lanzadas para una tarea.",
+          "inputSchema": {
+            "additionalProperties": false,
+            "properties": {
+              "profileId": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "taskId": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "type": "object",
+            "required": [
+              "profileId",
+              "taskId"
+            ]
+          },
+          "name": "list_task_sessions"
         }
-      ]
+      ],
+      "icon": "assets/fullstacker-canvas-icon.png"
     }
   ]
 }

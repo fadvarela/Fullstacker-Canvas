@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -188,25 +189,44 @@ async function readJsonBody(request) {
 async function handleRequest(request, response, entry) {
     try {
         const requestUrl = new URL(request.url ?? "/", entry.origin);
-        if (request.method === "GET" && requestUrl.pathname === "/") {
+        const asset = request.method === "GET" ? staticAssets.get(requestUrl.pathname) : undefined;
+        if (asset) {
+            const body = await readFile(join(assetDirectory, asset[0]));
             response.writeHead(200, {
-                "Content-Type": "text/html; charset=utf-8",
+                "Content-Type": asset[1],
                 "Cache-Control": "no-store",
-                "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:",
+                "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:",
                 "Referrer-Policy": "no-referrer",
                 "X-Content-Type-Options": "nosniff",
             });
-            response.end(html);
+            response.end(body);
             return;
         }
 
-        if (request.method === "GET" && requestUrl.pathname === "/canvas.js") {
-            response.writeHead(200, {
-                "Content-Type": "text/javascript; charset=utf-8",
-                "Cache-Control": "no-store",
-                "X-Content-Type-Options": "nosniff",
-            });
-            response.end(clientScript);
+        if (requestUrl.pathname.startsWith("/api/")) {
+            const supplied = Buffer.from(String(request.headers.authorization ?? "").replace(/^Bearer /, ""));
+            const expected = Buffer.from(entry.token);
+            if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+                throw new HttpError(401, "Invalid canvas token.");
+            }
+        }
+
+        if (request.method === "GET" && requestUrl.pathname === "/api/workspace") {
+            sendJson(response, 200, await callCoreTool(entry.session, "get_workspace", {}));
+            return;
+        }
+
+        const sessionsMatch = /^\/api\/tasks\/([^/]+)\/sessions$/.exec(requestUrl.pathname);
+        if (request.method === "GET" && sessionsMatch) {
+            const profileId = requestUrl.searchParams.get("profileId");
+            if (!profileId || !uuidPattern.test(profileId) || !uuidPattern.test(sessionsMatch[1])) {
+                throw new HttpError(400, "A valid profileId and taskId are required.");
+            }
+
+            sendJson(response, 200, await callCoreTool(entry.session, "list_task_sessions", {
+                profileId,
+                taskId: sessionsMatch[1],
+            }));
             return;
         }
 
@@ -293,7 +313,7 @@ async function handleRequest(request, response, entry) {
 }
 
 async function startHttpServer(instanceId, session) {
-    const entry = { session, origin: "" };
+    const entry = { session, origin: "", token: randomBytes(24).toString("hex") };
     const server = createServer((request, response) => {
         void handleRequest(request, response, entry);
     });
@@ -306,7 +326,7 @@ async function startHttpServer(instanceId, session) {
     const address = server.address();
     const port = typeof address === "object" && address ? address.port : 0;
     entry.origin = `http://127.0.0.1:${port}`;
-    return { server, url: `${entry.origin}/`, instanceId };
+    return { server, url: `${entry.origin}/?token=${entry.token}`, instanceId };
 }
 
 function getInstanceConfiguration(ctx) {
@@ -329,6 +349,8 @@ const actionHandlers = {
     create_task: async (ctx) => invokeCoreAction(ctx, "create_task", ctx.input),
     list_tasks: async (ctx) => invokeCoreAction(ctx, "list_tasks", ctx.input),
     get_task: async (ctx) => invokeCoreAction(ctx, "get_task", ctx.input),
+    launch_task_session: async (ctx) => invokeCoreAction(ctx, "launch_task_session", ctx.input),
+    list_task_sessions: async (ctx) => invokeCoreAction(ctx, "list_task_sessions", ctx.input),
 };
 
 await joinSession({
@@ -377,3 +399,4 @@ await joinSession({
         ],
     },
 });
+
