@@ -319,7 +319,7 @@ async function listAssignedJiraIssues(session) {
             toolName: "searchJiraIssuesUsingJql",
             arguments: {
                 cloudId: "signe.atlassian.net",
-                jql: 'assignee = currentUser() AND sprint in openSprints() AND statusCategory = "In Progress" ORDER BY updated DESC',
+                jql: 'assignee = currentUser() AND sprint in openSprints() AND statusCategory != Done AND issuetype not in subTaskIssueTypes() ORDER BY updated DESC',
                 fields: ["summary", "status", "issuetype", "priority"],
                 maxResults: 50,
             },
