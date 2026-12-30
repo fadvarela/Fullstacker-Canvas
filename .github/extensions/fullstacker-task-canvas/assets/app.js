@@ -230,13 +230,12 @@ function jiraButton(key) {
 }
 
 function taskRow(task) {
-  return el("div", { class: "card task-row" },
+  return el("div", { class: "card task-row", style: "cursor:pointer", onclick: () => guarded(() => showTask(task.code)) },
     el("div", { class: "task-row-content" },
       el("div", { class: "task-row-heading" },
         jiraLink(task.code),
-        el("button", { class: "task-title-button", type: "button", onclick: () => guarded(() => showTask(task.code)) }, `— ${task.title}`)),
-      el("div", { class: "task-row-meta" }, el("span", {}, task.jiraStatus ?? ""), el("span", {}, formatDate(task.createdAtUtc)))),
-    jiraButton(task.code));
+        el("span", { class: "task-title-button" }, `— ${task.title}`)),
+      el("div", { class: "task-row-meta" }, el("span", {}, task.jiraStatus ?? ""), el("span", {}, formatDate(task.createdAtUtc)))));
 }
 
 async function showTask(code, archiveHint = false) {
