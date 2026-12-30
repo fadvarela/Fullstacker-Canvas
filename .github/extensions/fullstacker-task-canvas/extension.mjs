@@ -403,6 +403,7 @@ const devRepos = (() => {
     return [
         { name: "Fullstacker-Canvas", path: canvas },
         { name: "Fullstacker-Agent-Core", path: join(dirname(canvas), "Fullstacker-Agent-Core") },
+                { name: "Fullstacker-Agent-Gss", path: join(dirname(canvas), "Fullstacker-Agent-Gss") },
     ];
 })();
 const shipScript = join(devRepos[1].path, "fs-ship.ps1");
