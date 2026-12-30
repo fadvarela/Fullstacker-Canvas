@@ -56,9 +56,6 @@
           }
         },
         {
-          "name": "list_profiles",
-        },
-        {
           "name": "reopen_proa_task",
           "description": "Reabre una tarea finalizada: la mueve de nuevo a En curso.",
           "inputSchema": {
@@ -67,9 +64,6 @@
             "required": ["code"],
             "additionalProperties": false
           }
-        },
-        {
-          "name": "list_profiles",
         },
         {
           "name": "list_profiles",
