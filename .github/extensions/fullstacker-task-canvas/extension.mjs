@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,10 +25,41 @@ class HttpError extends Error {
 
 class CoreToolError extends Error {}
 
+function readMcpServerConfig() {
+    const homes = [process.env.COPILOT_HOME, join(homedir(), ".copilot"), process.env.USERPROFILE && join(process.env.USERPROFILE, ".copilot")];
+    for (const home of homes.filter(Boolean)) {
+        try {
+            const server = JSON.parse(readFileSync(join(home, "mcp-config.json"), "utf8"))?.mcpServers?.fullstacker;
+            if (server) {
+                return server;
+            }
+        } catch {
+            // try the next candidate
+        }
+    }
+
+    return {};
+}
+
+function readHostDllFromMcpConfig() {
+    const dll = readMcpServerConfig().args?.[0];
+    return typeof dll === "string" && dll.toLowerCase().endsWith(".dll") ? dll : "";
+}
+
+function readWorkspaceRootFromMcpConfig() {
+    const value = readMcpServerConfig().env?.FULLSTACKER_WORKSPACE_ROOT;
+    return typeof value === "string" ? value.trim() : "";
+}
+
 function getWorkspaceRoot(input) {
-    const workspaceRoot = typeof input?.workspaceRoot === "string" ? input.workspaceRoot.trim() : "";
+    const workspaceRoot = (typeof input?.workspaceRoot === "string" ? input.workspaceRoot.trim() : "")
+        || (process.env.FULLSTACKER_WORKSPACE_ROOT ?? "").trim()
+        || readWorkspaceRootFromMcpConfig();
     if (!workspaceRoot) {
-        throw new CanvasError("workspace_root_required", "Open the canvas with a configured Workspace path.");
+        throw new CanvasError(
+            "workspace_root_required",
+            "Set FULLSTACKER_WORKSPACE_ROOT, configure the fullstacker MCP server, or open the canvas with a workspaceRoot.",
+        );
     }
 
     return resolve(workspaceRoot);
@@ -51,13 +83,18 @@ function getCoreConfiguration(workspaceRoot, workingDirectory) {
     }
 
     const configuredCore = process.env.FULLSTACKER_CORE_PATH;
+    const mcpHostDll = readHostDllFromMcpConfig();
     const coreRoot = configuredCore
         ? resolve(configuredCore)
-        : join(resolve(workingDirectory, ".."), "Fullstacker-Agent-Core");
+        : mcpHostDll
+            ? resolve(dirname(mcpHostDll), "..")
+            : join(resolve(workingDirectory, ".."), "Fullstacker-Agent-Core");
     const hostName = "Fullstacker.Agent.McpHost.dll";
     const publishedDll = join(coreRoot, "publish", hostName);
     const debugDll = join(coreRoot, "src", "Fullstacker.Agent.McpHost", "bin", "Debug", "net10.0", hostName);
-    const hostDll = existsSync(publishedDll) ? publishedDll : debugDll;
+    const hostDll = !configuredCore && mcpHostDll && existsSync(mcpHostDll)
+        ? mcpHostDll
+        : existsSync(publishedDll) ? publishedDll : debugDll;
 
     if (!existsSync(hostDll)) {
         throw new CanvasError(
