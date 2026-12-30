@@ -156,12 +156,12 @@ async function loadSuggestions(container) {
       return;
     }
     container.replaceChildren(
-      el("div", { class: "muted" }, `Tuyas en el sprint, sin importar (${issues.length})`),
+      el("div", { class: "muted" }, `Asignaciones en Jira (${issues.length})`),
       el("div", { class: "suggestion-list" }, issues.map((issue) => {
-        const take = el("button", { class: "secondary", type: "button" }, "Importar");
+        const take = el("button", { class: "secondary icon-button", type: "button", title: "Importar", "aria-label": `Importar ${issue.key}` }, "⤓");
         take.addEventListener("click", () => guarded(async () => {
           take.disabled = true;
-          take.textContent = "Creando…";
+          take.textContent = "…";
           const result = await api("/api/proa-tasks", { method: "POST", body: { reference: issue.key } });
           await showHome();
           notify(result.sessionError
@@ -169,10 +169,12 @@ async function loadSuggestions(container) {
             : `Tarea ${result.task.code} creada y sesión abierta en Copilot App.`,
           result.sessionError ? "error" : "ok");
         }));
-        return el("div", { class: "suggestion-row", title: [issue.issueType, issue.priority, issue.status].filter(Boolean).join(" · ") },
+        const kindLabel = { ticket: "Ticket", tactica: "Táctica", evolutiva: "Evolutiva" }[issue.kind];
+        return el("div", { class: `suggestion-row kind-${issue.kind}`, title: [kindLabel, issue.issueType, issue.priority, issue.status].filter(Boolean).join(" · ") },
+          el("span", { class: `kind-badge kind-${issue.kind}` }, kindLabel),
           el("strong", { class: "mono" }, issue.key),
           el("span", { class: "suggestion-title" }, issue.title),
-          el("span", { class: "muted suggestion-status" }, issue.status),
+          el("span", { class: "muted suggestion-status" }, [issue.issueType, issue.status].filter(Boolean).join(" · ")),
           take);
       })));
   } catch (error) {

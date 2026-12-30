@@ -319,7 +319,7 @@ async function listAssignedJiraIssues(session) {
             toolName: "searchJiraIssuesUsingJql",
             arguments: {
                 cloudId: "signe.atlassian.net",
-                jql: 'assignee = currentUser() AND sprint in openSprints() AND statusCategory != Done AND issuetype not in subTaskIssueTypes() ORDER BY updated DESC',
+                jql: 'assignee = currentUser() AND (sprint in openSprints() OR project = T2) AND statusCategory != Done AND issuetype not in subTaskIssueTypes() ORDER BY updated DESC',
                 fields: ["summary", "status", "issuetype", "priority"],
                 maxResults: 50,
             },
@@ -333,15 +333,23 @@ async function listAssignedJiraIssues(session) {
 
     const issues = extractJsonObjects(toolText(result)).find((o) => Array.isArray(o?.data?.issues))?.data.issues ?? [];
     const existing = new Set(((await callCoreTool(session, "list_proa_tasks", {})) ?? []).map((t) => String(t.code).toUpperCase()));
+    const rank = { ticket: 0, tactica: 1, evolutiva: 2 };
     return issues
         .filter((issue) => issue?.key && !existing.has(String(issue.key).toUpperCase()))
-        .map((issue) => ({
-            key: issue.key,
-            title: textOf(issue.fields?.summary) ?? "",
-            issueType: textOf(issue.fields?.issuetype) ?? "",
-            priority: textOf(issue.fields?.priority) ?? "",
-            status: textOf(issue.fields?.status) ?? "",
-        }));
+        .map((issue) => {
+            const key = String(issue.key);
+            const issueType = textOf(issue.fields?.issuetype) ?? "";
+            const kind = !/^PROA-/i.test(key) ? "ticket" : /^(error|incidente|bug)/i.test(issueType) ? "tactica" : "evolutiva";
+            return {
+                key,
+                kind,
+                title: textOf(issue.fields?.summary) ?? "",
+                issueType,
+                priority: textOf(issue.fields?.priority) ?? "",
+                status: textOf(issue.fields?.status) ?? "",
+            };
+        })
+        .sort((a, b) => rank[a.kind] - rank[b.kind]);
 }
 
 async function createManualTask(session, body) {
