@@ -37,3 +37,13 @@
 .task-mode .workspace-line,
 .task-mode .about { display: none; }
 .task-mode .brand-home { pointer-events: none; }
+
+.input-row { display: flex; gap: 8px; align-items: center; }
+.input-row input { flex: 1; min-width: 0; }
+.suggestions:empty { display: none; }
+.suggestion-list { display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow-y: auto; }
+.suggestion-row { display: flex; align-items: center; gap: 10px; padding: 4px 0; border-top: 1px solid rgb(128 128 128 / 20%); }
+.suggestion-row .mono { flex: none; }
+.suggestion-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suggestion-status { flex: none; font-size: 12px; }
+.suggestion-row button { flex: none; padding: 2px 10px; }

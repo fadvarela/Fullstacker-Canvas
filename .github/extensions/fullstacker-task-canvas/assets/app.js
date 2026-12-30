@@ -97,14 +97,17 @@ async function showHome(view = "tasks") {
   if (view === "done") return showDone();
   const input = el("input", {
     name: "reference",
+    id: "reference-input",
     type: "text",
     maxlength: "500",
     placeholder: "PROA-318659 o link de Jira. Vacío = tarea manual sin Jira",
   });
   const submit = el("button", { class: "primary", type: "submit" }, "Crear");
+  const suggestions = el("div", { class: "suggestions" });
   const form = el("form", { class: "card stack" },
-    el("label", { class: "field" }, "Código o link de la PROA (opcional)", input),
-    el("div", { class: "row" }, submit));
+    el("label", { class: "field", for: "reference-input" }, "Código o link de la PROA (opcional)"),
+    el("div", { class: "input-row" }, input, submit),
+    suggestions);
   const report = (result) => notify(result.sessionError
     ? `Tarea ${result.task.code} creada, pero la sesión falló: ${result.sessionError}`
     : result.alreadyExists
@@ -135,13 +138,11 @@ async function showHome(view = "tasks") {
   });
 
   const tasks = await api("/api/proa-tasks");
-  const suggestions = el("div", { class: "stack" });
   main.replaceChildren(
     hero("Tareas de trabajo", "Ingresá una PROA: se obtiene su metadata de Jira, se crea su carpeta en el Workspace y se abre la sesión en Copilot App."),
     form,
     el("h2", {}, `En curso (${tasks.filter((t) => t.state !== "Finalizado").length})`),
-    ...taskList(tasks.filter((t) => t.state !== "Finalizado"), "No hay tareas en curso."),
-    suggestions);
+    ...taskList(tasks.filter((t) => t.state !== "Finalizado"), "No hay tareas en curso."));
   loadSuggestions(suggestions);
 }
 
@@ -155,9 +156,9 @@ async function loadSuggestions(container) {
       return;
     }
     container.replaceChildren(
-      el("h2", {}, `Tuyas en el sprint, sin tomar (${issues.length})`),
-      el("div", { class: "stack" }, issues.map((issue) => {
-        const take = el("button", { class: "primary", type: "button" }, "Tomar");
+      el("div", { class: "muted" }, `Tuyas en el sprint, sin importar (${issues.length})`),
+      el("div", { class: "suggestion-list" }, issues.map((issue) => {
+        const take = el("button", { class: "secondary", type: "button" }, "Importar");
         take.addEventListener("click", () => guarded(async () => {
           take.disabled = true;
           take.textContent = "Creando…";
@@ -168,9 +169,10 @@ async function loadSuggestions(container) {
             : `Tarea ${result.task.code} creada y sesión abierta en Copilot App.`,
           result.sessionError ? "error" : "ok");
         }));
-        return el("div", { class: "card task-row" },
-          el("div", {}, el("strong", {}, issue.key), ` — ${issue.title}`,
-            el("div", { class: "muted" }, [issue.issueType, issue.priority, issue.status].filter(Boolean).join(" · "))),
+        return el("div", { class: "suggestion-row", title: [issue.issueType, issue.priority, issue.status].filter(Boolean).join(" · ") },
+          el("strong", { class: "mono" }, issue.key),
+          el("span", { class: "suggestion-title" }, issue.title),
+          el("span", { class: "muted suggestion-status" }, issue.status),
           take);
       })));
   } catch (error) {
