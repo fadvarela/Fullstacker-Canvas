@@ -9,6 +9,7 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "taskCode": { "type": "string", "pattern": "^[A-Za-z0-9-]{3,40}$", "description": "Si se indica, el canvas muestra únicamente la pantalla de esa tarea." },
           "workspaceRoot": {
             "type": "string",
             "minLength": 1,

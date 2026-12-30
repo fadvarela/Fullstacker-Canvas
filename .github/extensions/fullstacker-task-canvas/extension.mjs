@@ -5,7 +5,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { readFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CanvasError, createCanvas, joinSession } from "@microsoft/copilot-sdk/extension";
 import manifest from "./extension.json" with { type: "json" };
@@ -669,7 +669,7 @@ async function handleRequest(request, response, entry) {
     }
 }
 
-async function startHttpServer(instanceId, session) {
+async function startHttpServer(instanceId, session, taskCode = "") {
     const entry = { session, origin: "", token: randomBytes(24).toString("hex") };
     const server = createServer((request, response) => {
         void handleRequest(request, response, entry);
@@ -683,7 +683,7 @@ async function startHttpServer(instanceId, session) {
     const address = server.address();
     const port = typeof address === "object" && address ? address.port : 0;
     entry.origin = `http://127.0.0.1:${port}`;
-    return { server, url: `${entry.origin}/?token=${entry.token}`, instanceId };
+    return { server, url: `${entry.origin}/?token=${entry.token}${taskCode ? `&task=${encodeURIComponent(taskCode)}` : ""}`, instanceId };
 }
 
 function getInstanceConfiguration(ctx) {
@@ -719,7 +719,7 @@ const actionHandlers = {
     list_task_sessions: async (ctx) => invokeCoreAction(ctx, "list_task_sessions", ctx.input),
 };
 
-await joinSession({
+const joinedSession = await joinSession({
     canvases: {
         definitions: [
             createCanvas({
@@ -735,18 +735,19 @@ await joinSession({
                 }),
                 open: async (ctx) => {
                     const workspaceRoot = getWorkspaceRoot(ctx.input);
+                    const taskCode = typeof ctx.input?.taskCode === "string" && /^[A-Za-z0-9-]{3,40}$/.test(ctx.input.taskCode) ? ctx.input.taskCode.toUpperCase() : "";
                     const configuration = getCoreConfiguration(workspaceRoot, ctx.workingDirectory);
                     await ensureCoreServer(ctx.session, configuration);
                     instanceConfigurations.set(ctx.instanceId, configuration);
 
                     let entry = servers.get(ctx.instanceId);
                     if (!entry) {
-                        entry = await startHttpServer(ctx.instanceId, ctx.session);
+                        entry = await startHttpServer(ctx.instanceId, ctx.session, taskCode);
                         servers.set(ctx.instanceId, entry);
                     }
 
                     return {
-                        title: declaration.displayName,
+                        title: taskCode || declaration.displayName,
                         status: workspaceRoot,
                         url: entry.url,
                     };
@@ -766,3 +767,29 @@ await joinSession({
     },
 });
 
+
+function taskCodeFromFolder(folder, workspaceRoot) {
+    for (const state of ["En curso", "Finalizado"]) {
+        if (samePath(dirname(folder), resolve(workspaceRoot, state))) {
+            return basename(folder);
+        }
+    }
+    return "";
+}
+
+async function autoOpenTaskCanvas() {
+    try {
+        const taskCode = taskCodeFromFolder(process.cwd(), getWorkspaceRoot({}));
+        await joinedSession.log(`Fullstacker: cwd=${process.cwd()} tarea=${taskCode || "(ninguna)"}`);
+        if (!taskCode) return;
+        await joinedSession.rpc.canvas.open({
+            canvasId: declaration.id,
+            instanceId: `task-${taskCode.toLowerCase()}`,
+            input: { taskCode },
+        });
+    } catch (error) {
+        await joinedSession.log(`Fullstacker: no se pudo abrir el canvas de la tarea: ${error.message}`, { level: "warning" });
+    }
+}
+
+void autoOpenTaskCanvas();

@@ -1,5 +1,7 @@
 const params = new URLSearchParams(location.search);
 const token = params.get("token") ?? "";
+const lockedTask = params.get("task") ?? "";
+if (lockedTask) document.body.classList.add("task-mode");
 const main = document.getElementById("main");
 const banner = document.getElementById("banner");
 
@@ -181,7 +183,7 @@ function taskRow(task) {
 async function showTask(code, archiveHint = false) {
   const { task, sessions } = await api(`/api/proa-tasks/${encodeURIComponent(code)}`);
   main.replaceChildren(
-    el("button", { class: "secondary", type: "button", onclick: () => guarded(() => showHome(task.state === "Finalizado" ? "done" : "tasks")) }, "← Volver"),
+    lockedTask ? "" : el("button", { class: "secondary", type: "button", onclick: () => guarded(() => showHome(task.state === "Finalizado" ? "done" : "tasks")) }, "← Volver"),
     el("div", { class: "card actions-panel" },
       el("h3", {}, "Acciones"),
       el("div", { class: "row" },
@@ -298,5 +300,6 @@ aboutPanel.addEventListener("toggle", () => aboutPanel.open && guarded(loadAbout
 guarded(async () => {
   const info = await api("/api/workspace");
   document.getElementById("workspace-label").textContent = info.rootPath;
+  if (lockedTask) return showTask(lockedTask);
   await showHome();
 });
