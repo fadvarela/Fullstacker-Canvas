@@ -47,6 +47,49 @@ function hero(title, subtitle) {
     el("div", { class: "home-hero-copy" }, el("h2", {}, title), el("p", {}, subtitle)));
 }
 
+function openManualModal(onCreated) {
+  const field = (label, name, props = {}, tag = "input") =>
+    el("label", { class: "field" }, label, el(tag, { name, ...props }));
+  const title = field("Título *", "title", { type: "text", maxlength: "300", required: true });
+  const form = el("form", { class: "card stack modal-card" },
+    el("h3", {}, "Nueva tarea manual"),
+    el("p", { class: "muted" }, "Sin Jira: completá la metadata a mano."),
+    field("Código (opcional; si queda vacío se asigna TAREA-n)", "code", { type: "text", maxlength: "20", placeholder: "Ej. TAREA-1 o ABC-12" }),
+    title,
+    field("Descripción", "description", { rows: "5", maxlength: "60000" }, "textarea"),
+    field("Tipo", "issueType", { type: "text", maxlength: "100", placeholder: "Ej. Evolutiva, Incidente" }),
+    field("Prioridad", "priority", { type: "text", maxlength: "100" }),
+    field("Responsable", "assignee", { type: "text", maxlength: "200" }),
+    field("Etiquetas (separadas por coma)", "labels", { type: "text", maxlength: "500" }));
+  const create = el("button", { class: "primary", type: "submit" }, "Crear tarea");
+  const cancel = el("button", { class: "secondary", type: "button" }, "Cancelar");
+  const errorLine = el("p", { class: "banner error", role: "alert" });
+  form.append(errorLine, el("div", { class: "row" }, create, cancel));
+  const overlay = el("div", { class: "modal-overlay" }, form);
+  const close = () => overlay.remove();
+  cancel.addEventListener("click", close);
+  overlay.addEventListener("click", (event) => { if (event.target === overlay) close(); });
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    create.disabled = true;
+    create.textContent = "Creando…";
+    errorLine.textContent = "";
+    try {
+      const body = Object.fromEntries(new FormData(form).entries());
+      const result = await api("/api/proa-tasks/manual", { method: "POST", body });
+      close();
+      await onCreated(result);
+    } catch (error) {
+      errorLine.textContent = error.message;
+    } finally {
+      create.disabled = false;
+      create.textContent = "Crear tarea";
+    }
+  });
+  document.body.append(overlay);
+  title.querySelector("input").focus();
+}
+
 async function showHome(view = "tasks") {
   setTab(view);
   if (view === "done") return showDone();
@@ -54,27 +97,34 @@ async function showHome(view = "tasks") {
     name: "reference",
     type: "text",
     maxlength: "500",
-    required: true,
-    placeholder: "PROA-318659 o https://signe.atlassian.net/browse/PROA-318659",
+    placeholder: "PROA-318659 o link de Jira. Vacío = tarea manual sin Jira",
   });
   const submit = el("button", { class: "primary", type: "submit" }, "Crear");
   const form = el("form", { class: "card stack" },
-    el("label", { class: "field" }, "Código o link de la PROA", input),
+    el("label", { class: "field" }, "Código o link de la PROA (opcional)", input),
     el("div", { class: "row" }, submit));
+  const report = (result) => notify(result.sessionError
+    ? `Tarea ${result.task.code} creada, pero la sesión falló: ${result.sessionError}`
+    : result.alreadyExists
+      ? `La tarea ${result.task.code} ya existía; no se modificó.`
+      : `Tarea ${result.task.code} creada y sesión abierta en Copilot App.`,
+  result.sessionError ? "error" : "ok");
   form.addEventListener("submit", (event) => {
     event.preventDefault();
+    if (!input.value.trim()) {
+      openManualModal(async (result) => {
+        await showHome();
+        report(result);
+      });
+      return;
+    }
     guarded(async () => {
       submit.disabled = true;
       submit.textContent = "Creando…";
       try {
         const result = await api("/api/proa-tasks", { method: "POST", body: { reference: input.value } });
         await showHome();
-        notify(result.sessionError
-          ? `Tarea ${result.task.code} creada, pero la sesión falló: ${result.sessionError}`
-          : result.alreadyExists
-            ? `La tarea ${result.task.code} ya existía; no se modificó.`
-            : `Tarea ${result.task.code} creada y sesión abierta en Copilot App.`,
-        result.sessionError ? "error" : "ok");
+        report(result);
       } finally {
         submit.disabled = false;
         submit.textContent = "Crear";

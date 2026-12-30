@@ -311,6 +311,33 @@ async function fetchJiraIssue(session, reference) {
     return normalizeJiraIssue(toolText(result), key, host);
 }
 
+async function createManualTask(session, body) {
+    const text = (value, max) => String(value ?? "").trim().slice(0, max);
+    const title = text(body?.title, 300);
+    if (!title) {
+        throw new CoreToolError("El título es obligatorio.");
+    }
+
+    let key = text(body?.code, 20).toUpperCase();
+    if (!key) {
+        const tasks = (await callCoreTool(session, "list_proa_tasks", {})) ?? [];
+        const used = tasks.map((t) => /^TAREA-(\d+)$/.exec(t.code)?.[1]).filter(Boolean).map(Number);
+        key = `TAREA-${Math.max(0, ...used) + 1}`;
+    }
+
+    const labels = text(body?.labels, 500).split(",").map((l) => l.trim()).filter(Boolean);
+    return callCoreTool(session, "create_proa_task", {
+        key,
+        title,
+        description: text(body?.description, 60000),
+        issueType: text(body?.issueType, 100) || undefined,
+        priority: text(body?.priority, 100) || undefined,
+        assignee: text(body?.assignee, 200) || undefined,
+        labels,
+        launchSession: true,
+    });
+}
+
 async function createProaTask(session, reference, launchSession = true) {
     const issue = await fetchJiraIssue(session, reference);
     return callCoreTool(session, "create_proa_task", { ...issue, launchSession });
@@ -587,6 +614,12 @@ async function handleRequest(request, response, entry) {
                 code: decodeURIComponent(transitionMatch[1]),
             });
             sendJson(response, 200, result);
+            return;
+        }
+
+        if (requestUrl.pathname === "/api/proa-tasks/manual") {
+            const result = await createManualTask(entry.session, body);
+            sendJson(response, result?.alreadyExists ? 200 : 201, result);
             return;
         }
 
