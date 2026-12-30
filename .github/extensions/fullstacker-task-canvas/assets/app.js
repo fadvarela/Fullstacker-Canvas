@@ -109,6 +109,17 @@ async function changeState(code, action) {
   await showTask(code, action === "finalize");
 }
 
+async function launchSession(code) {
+  await api(`/api/proa-tasks/${encodeURIComponent(code)}/launch-session`, { method: "POST", body: {} });
+  await showTask(code);
+  notify("Subsesión creada y abierta en Copilot App.");
+}
+
+async function openSession(code, sessionId) {
+  await api(`/api/proa-tasks/${encodeURIComponent(code)}/open-session`, { method: "POST", body: { sessionId } });
+  notify("Abriendo la sesión en Copilot App.");
+}
+
 function taskRow(task) {
   return el("div", { class: "card task-row" },
     el("div", { class: "task-row-content" },
@@ -121,6 +132,12 @@ async function showTask(code, archiveHint = false) {
   const { task, sessions } = await api(`/api/proa-tasks/${encodeURIComponent(code)}`);
   main.replaceChildren(
     el("button", { class: "secondary", type: "button", onclick: () => guarded(() => showHome(task.state === "Finalizado" ? "done" : "tasks")) }, "← Volver"),
+    el("div", { class: "card actions-panel" },
+      el("h3", {}, "Acciones"),
+      el("div", { class: "row" },
+        el("button", { type: "button", onclick: () => guarded(() => changeState(task.code, task.state === "Finalizado" ? "reopen" : "finalize")) },
+          task.state === "Finalizado" ? "Reabrir tarea" : "Finalizar tarea"),
+        el("button", { type: "button", onclick: () => guarded(() => launchSession(task.code)) }, "Nueva subsesión"))),
     el("div", { class: "stack" },
       el("div", { class: "card" },
         el("h2", { class: "task-detail-title" }, `${task.code} — ${task.title}`),
@@ -129,13 +146,13 @@ async function showTask(code, archiveHint = false) {
         el("p", { class: "task-detail-description" }, task.description || "Sin descripción."),
         el("p", { class: "muted mono" }, task.folderPath),
         el("div", { class: "task-row-meta" },
-          el("span", {}, task.state === "Finalizado" ? "Finalizada" : "En curso"),
-          el("button", { type: "button", onclick: () => guarded(() => changeState(task.code, task.state === "Finalizado" ? "reopen" : "finalize")) },
-            task.state === "Finalizado" ? "Reabrir tarea" : "Finalizar tarea")),
+          el("span", {}, task.state === "Finalizado" ? "Finalizada" : "En curso")),
         archiveHint ? el("p", { class: "muted" }, "La carpeta se movió a Finalizado. Archivá la sesión manualmente desde Copilot App.") : ""),
       el("div", { class: "card" }, el("h3", {}, "Sesiones de Copilot"),
         sessions.length
-          ? sessions.map((s) => el("div", { class: "task-row-meta" }, el("span", {}, s.name), el("span", { class: "mono" }, s.sessionId), el("span", {}, formatDate(s.createdAtUtc))))
+          ? sessions.map((s) => el("div", { class: "task-row-meta" },
+            el("span", {}, s.name), el("span", { class: "mono" }, s.sessionId), el("span", {}, formatDate(s.createdAtUtc)),
+            el("button", { class: "secondary", type: "button", onclick: () => guarded(() => openSession(task.code, s.sessionId)) }, "Abrir")))
           : el("p", { class: "muted" }, "Aún no se abrió ninguna sesión."))));
 }
 

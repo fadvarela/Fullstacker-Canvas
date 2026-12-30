@@ -562,6 +562,25 @@ async function handleRequest(request, response, entry) {
             return;
         }
 
+        const sessionMatch = /^\/api\/proa-tasks\/([^/]+)\/(launch-session|open-session)$/.exec(requestUrl.pathname);
+        if (sessionMatch) {
+            const code = decodeURIComponent(sessionMatch[1]);
+            if (sessionMatch[2] === "launch-session") {
+                sendJson(response, 201, await callCoreTool(entry.session, "launch_proa_session", { code }));
+                return;
+            }
+
+            const details = await callCoreTool(entry.session, "get_proa_task", { code });
+            const sessionId = String(body?.sessionId ?? "");
+            if (!details || !uuidPattern.test(sessionId)
+                || !details.sessions.some((s) => s.sessionId.toLowerCase() === sessionId.toLowerCase())) {
+                throw new HttpError(404, "Sesión no encontrada en la tarea.");
+            }
+            spawn("cmd.exe", ["/c", "start", "", `ghapp://sessions/${sessionId}`], { windowsHide: true, stdio: "ignore", detached: true }).unref();
+            sendJson(response, 200, { opened: true });
+            return;
+        }
+
         const transitionMatch = /^\/api\/proa-tasks\/([^/]+)\/(finalize|reopen)$/.exec(requestUrl.pathname);
         if (transitionMatch) {
             const result = await callCoreTool(entry.session, `${transitionMatch[2]}_proa_task`, {

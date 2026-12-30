@@ -25,3 +25,6 @@
 .about-body h3 { margin: 0.5rem 0 0.25rem; font-size: 0.85rem; }
 .about-row { display: flex; gap: 1rem; justify-content: space-between; padding: 0.1rem 0; }
 .about-row .mono { word-break: break-all; text-align: right; }
+
+.actions-panel { margin: 12px 0; }
+.actions-panel h3 { margin: 0 0 8px; }
