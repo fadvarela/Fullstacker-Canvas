@@ -666,6 +666,16 @@ async function handleRequest(request, response, entry) {
             return;
         }
 
+        if (requestUrl.pathname === "/api/open-jira") {
+            const key = String(body?.key ?? "").trim().toUpperCase();
+            if (!/^[A-Z][A-Z0-9]+-\d+$/.test(key)) {
+                throw new HttpError(400, "Esta tarea no tiene un requerimiento de Jira.");
+            }
+            spawn("cmd.exe", ["/c", "start", "", `https://signe.atlassian.net/browse/${key}`], { windowsHide: true, stdio: "ignore", detached: true }).unref();
+            sendJson(response, 200, { opened: true });
+            return;
+        }
+
         if (requestUrl.pathname === "/api/open-parent") {
             const details = await callCoreTool(entry.session, "get_proa_task", { code: String(body?.code ?? "") });
             const parent = readParentSession(details?.task?.folderPath);

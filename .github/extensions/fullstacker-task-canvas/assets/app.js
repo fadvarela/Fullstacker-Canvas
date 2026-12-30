@@ -172,7 +172,7 @@ async function loadSuggestions(container) {
         const kindLabel = { ticket: "Ticket", tactica: "Táctica", evolutiva: "Evolutiva" }[issue.kind] ?? (issue.classification || "Sin clasif.");
         return el("div", { class: `suggestion-row kind-${issue.kind}`, title: [kindLabel, issue.issueType, issue.priority, issue.status].filter(Boolean).join(" · ") },
           el("span", { class: `kind-badge kind-${issue.kind}` }, kindLabel),
-          el("strong", { class: "mono" }, issue.key),
+          jiraLink(issue.key),
           el("span", { class: "suggestion-title" }, issue.title),
           el("span", { class: "muted suggestion-status" }, [issue.issueType, issue.status].filter(Boolean).join(" · ")),
           take);
@@ -212,12 +212,31 @@ async function openSession(code, sessionId) {
   notify("Abriendo la sesión en Copilot App.");
 }
 
+const jiraKeyPattern = /^[A-Za-z][A-Za-z0-9]+-\d+$/;
+const openJira = (key) => guarded(() => api("/api/open-jira", { method: "POST", body: { key } }));
+
+function jiraLink(key, props = {}) {
+  if (!jiraKeyPattern.test(key)) return el("strong", { class: "mono" }, key);
+  return el("a", {
+    class: "jira-link mono", href: "#", title: `Abrir ${key} en Jira`,
+    onclick: (event) => { event.preventDefault(); event.stopPropagation(); openJira(key); },
+    ...props,
+  }, key);
+}
+
+function jiraButton(key) {
+  if (!jiraKeyPattern.test(key)) return "";
+  return el("button", { class: "secondary icon-button", type: "button", title: "Abrir en Jira", "aria-label": `Abrir ${key} en Jira`, onclick: () => openJira(key) }, "↗");
+}
+
 function taskRow(task) {
   return el("div", { class: "card task-row" },
     el("div", { class: "task-row-content" },
       el("div", { class: "task-row-heading" },
-        el("button", { class: "task-title-button", type: "button", onclick: () => guarded(() => showTask(task.code)) }, `${task.code} — ${task.title}`)),
-      el("div", { class: "task-row-meta" }, el("span", {}, task.jiraStatus ?? ""), el("span", {}, formatDate(task.createdAtUtc)))));
+        jiraLink(task.code),
+        el("button", { class: "task-title-button", type: "button", onclick: () => guarded(() => showTask(task.code)) }, `— ${task.title}`)),
+      el("div", { class: "task-row-meta" }, el("span", {}, task.jiraStatus ?? ""), el("span", {}, formatDate(task.createdAtUtc)))),
+    jiraButton(task.code));
 }
 
 async function showTask(code, archiveHint = false) {
@@ -231,10 +250,13 @@ async function showTask(code, archiveHint = false) {
       el("div", { class: "row" },
         el("button", { type: "button", onclick: () => guarded(() => changeState(task.code, task.state === "Finalizado" ? "reopen" : "finalize")) },
           task.state === "Finalizado" ? "Reabrir tarea" : "Finalizar tarea"),
-        el("button", { type: "button", onclick: () => guarded(() => launchSession(task.code)) }, "Nueva subsesión"))),
+        el("button", { type: "button", onclick: () => guarded(() => launchSession(task.code)) }, "Nueva subsesión"),
+        jiraKeyPattern.test(task.code)
+          ? el("button", { class: "secondary", type: "button", onclick: () => openJira(task.code) }, "↗ Abrir en Jira")
+          : "")),
     el("div", { class: "stack" },
       el("div", { class: "card" },
-        el("h2", { class: "task-detail-title" }, `${task.code} — ${task.title}`),
+        el("h2", { class: "task-detail-title" }, jiraLink(task.code), ` — ${task.title}`),
         el("div", { class: "task-row-meta" },
           el("span", {}, task.jiraStatus ?? ""), el("span", {}, task.issueType ?? ""), el("span", {}, formatDate(task.createdAtUtc))),
         el("p", { class: "task-detail-description" }, task.description || "Sin descripción."),

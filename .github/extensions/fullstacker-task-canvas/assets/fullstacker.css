@@ -54,4 +54,6 @@
 .suggestion-row.kind-ticket .mono, .suggestion-row.kind-ticket .suggestion-title { font-weight: 700; }
 .suggestion-row.kind-evolutiva .suggestion-title { font-weight: 400; }
 .icon-button { font-size: 16px; line-height: 1; }
+.jira-link { color: #a78bfa; font-weight: 700; text-decoration: none; }
+.jira-link:hover { text-decoration: underline; }
 .kind-badge.kind-otro { color: var(--muted); }
