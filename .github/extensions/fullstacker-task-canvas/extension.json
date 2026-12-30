@@ -46,6 +46,32 @@
           }
         },
         {
+          "name": "finalize_proa_task",
+          "description": "Finaliza una tarea: mueve su carpeta a Finalizado y actualiza la carpeta de sus sesiones.",
+          "inputSchema": {
+            "type": "object",
+            "properties": { "code": { "type": "string", "minLength": 1 } },
+            "required": ["code"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "list_profiles",
+        },
+        {
+          "name": "reopen_proa_task",
+          "description": "Reabre una tarea finalizada: la mueve de nuevo a En curso.",
+          "inputSchema": {
+            "type": "object",
+            "properties": { "code": { "type": "string", "minLength": 1 } },
+            "required": ["code"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "list_profiles",
+        },
+        {
           "name": "list_profiles",
           "description": "List profiles from the configured Workspace."
         },

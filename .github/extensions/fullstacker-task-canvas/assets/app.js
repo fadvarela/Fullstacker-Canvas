@@ -48,6 +48,7 @@ function hero(title, subtitle) {
 }
 
 async function showHome() {
+  setTab("tasks");
   const input = el("input", {
     name: "reference",
     type: "text",
@@ -84,10 +85,25 @@ async function showHome() {
   main.replaceChildren(
     hero("Tareas de trabajo", "Ingresá una PROA: se obtiene su metadata de Jira, se crea su carpeta en el Workspace y se abre la sesión en Copilot App."),
     form,
-    el("h2", {}, "Tareas"),
-    el("div", { class: "stack" }, tasks.length
-      ? tasks.map(taskRow)
-      : el("div", { class: "card empty" }, "Todavía no hay tareas en el Workspace.")));
+    ...taskGroups(tasks));
+}
+
+function taskGroups(tasks) {
+  if (!tasks.length) {
+    return [el("h2", {}, "Tareas"), el("div", { class: "card empty" }, "Todavía no hay tareas en el Workspace.")];
+  }
+  const groups = [["EnCurso", "En curso"], ["Finalizado", "Finalizadas"]];
+  return groups.flatMap(([state, label]) => {
+    const items = tasks.filter((t) => (t.state ?? "EnCurso") === state);
+    return items.length ? [el("h2", {}, `${label} (${items.length})`), el("div", { class: "stack" }, items.map(taskRow))] : [];
+  });
+}
+
+async function changeState(code, action) {
+  const result = await api(`/api/proa-tasks/${encodeURIComponent(code)}/${action}`, { method: "POST", body: {} });
+  const warnings = result.warnings ?? [];
+  notify(warnings.length ? warnings.join(" ") : action === "finalize" ? "Tarea finalizada." : "Tarea reabierta.", warnings.length ? "error" : "ok");
+  await showTask(code, action === "finalize");
 }
 
 function taskRow(task) {
@@ -98,7 +114,7 @@ function taskRow(task) {
       el("div", { class: "task-row-meta" }, el("span", {}, task.jiraStatus ?? ""), el("span", {}, formatDate(task.createdAtUtc)))));
 }
 
-async function showTask(code) {
+async function showTask(code, archiveHint = false) {
   const { task, sessions } = await api(`/api/proa-tasks/${encodeURIComponent(code)}`);
   main.replaceChildren(
     el("button", { class: "secondary", type: "button", onclick: () => guarded(showHome) }, "← Volver"),
@@ -108,14 +124,86 @@ async function showTask(code) {
         el("div", { class: "task-row-meta" },
           el("span", {}, task.jiraStatus ?? ""), el("span", {}, task.issueType ?? ""), el("span", {}, formatDate(task.createdAtUtc))),
         el("p", { class: "task-detail-description" }, task.description || "Sin descripción."),
-        el("p", { class: "muted mono" }, task.folderPath)),
+        el("p", { class: "muted mono" }, task.folderPath),
+        el("div", { class: "task-row-meta" },
+          el("span", {}, task.state === "Finalizado" ? "Finalizada" : "En curso"),
+          el("button", { type: "button", onclick: () => guarded(() => changeState(task.code, task.state === "Finalizado" ? "reopen" : "finalize")) },
+            task.state === "Finalizado" ? "Reabrir tarea" : "Finalizar tarea")),
+        archiveHint ? el("p", { class: "muted" }, "La carpeta se movió a Finalizado. Archivá la sesión manualmente desde Copilot App.") : ""),
       el("div", { class: "card" }, el("h3", {}, "Sesiones de Copilot"),
         sessions.length
           ? sessions.map((s) => el("div", { class: "task-row-meta" }, el("span", {}, s.name), el("span", { class: "mono" }, s.sessionId), el("span", {}, formatDate(s.createdAtUtc))))
           : el("p", { class: "muted" }, "Aún no se abrió ninguna sesión."))));
 }
 
+let devTimer = null;
+
+function setTab(name) {
+  clearTimeout(devTimer);
+  document.getElementById("tab-tasks").setAttribute("aria-pressed", String(name === "tasks"));
+  document.getElementById("tab-dev").setAttribute("aria-pressed", String(name === "dev"));
+}
+
+async function showDev() {
+  setTab("dev");
+  const status = await api("/api/dev/status");
+  const message = el("input", { type: "text", maxlength: "200", placeholder: "feat: descripción del cambio" });
+  const ship = el("button", { class: "primary", type: "button" }, "Publicar");
+  const refresh = el("button", { class: "secondary", type: "button", onclick: () => guarded(showDev) }, "Actualizar estado");
+  const output = el("pre", { class: "job-output mono" });
+  const jobState = el("p", { class: "muted" });
+  const jobCard = el("div", { class: "card stack" }, el("h3", {}, "Última publicación"), jobState, output);
+  jobCard.hidden = true;
+
+  const renderJob = (job) => {
+    if (!job) return;
+    jobCard.hidden = false;
+    jobState.textContent = job.running
+      ? `En curso: ${job.message}`
+      : `${job.exitCode === 0 ? "Terminó bien" : `Falló (código ${job.exitCode})`}: ${job.message}`;
+    output.textContent = job.output;
+    output.scrollTop = output.scrollHeight;
+    ship.disabled = job.running;
+  };
+
+  const poll = async () => {
+    const current = await api("/api/dev/status");
+    renderJob(current.job);
+    if (current.job?.running) devTimer = setTimeout(() => guarded(poll), 1500);
+    else if (current.job) notify(current.job.exitCode === 0
+      ? "Publicado. Recargá las extensiones para aplicar los cambios."
+      : "La publicación falló; revisá la salida.", current.job.exitCode === 0 ? "ok" : "error");
+  };
+
+  ship.addEventListener("click", () => guarded(async () => {
+    if (!message.value.trim()) throw new Error("Escribí el mensaje de commit.");
+    ship.disabled = true;
+    renderJob(await api("/api/dev/ship", { method: "POST", body: { message: message.value } }));
+    devTimer = setTimeout(() => guarded(poll), 1500);
+  }));
+
+  main.replaceChildren(
+    hero("Desarrollo", "Publicá los cambios de Fullstacker: tests, republicación del Core, commit y push de ambos repos."),
+    ...status.repos.map((repo) => el("div", { class: "card" },
+      el("h3", {}, repo.name),
+      !repo.available
+        ? el("p", { class: "muted" }, repo.error ?? "Repositorio no disponible.")
+        : [el("p", { class: "muted mono" }, repo.branch),
+          repo.changes.length
+            ? el("ul", { class: "change-list mono" }, repo.changes.map((line) => el("li", {}, line)))
+            : el("p", { class: "muted" }, "Sin cambios pendientes.")])),
+    el("div", { class: "card stack" },
+      el("label", { class: "field" }, "Mensaje de commit", message),
+      el("div", { class: "row" }, ship, refresh),
+      status.scriptAvailable ? "" : el("p", { class: "muted" }, "No se encontró fs-ship.ps1.")),
+    jobCard);
+  renderJob(status.job);
+  if (status.job?.running) devTimer = setTimeout(() => guarded(poll), 1500);
+}
+
 document.getElementById("brand-home").addEventListener("click", () => guarded(showHome));
+document.getElementById("tab-tasks").addEventListener("click", () => guarded(showHome));
+document.getElementById("tab-dev").addEventListener("click", () => guarded(showDev));
 guarded(async () => {
   const info = await api("/api/workspace");
   document.getElementById("workspace-label").textContent = info.rootPath;

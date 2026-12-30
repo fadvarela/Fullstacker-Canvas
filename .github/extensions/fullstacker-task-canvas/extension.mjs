@@ -1,3 +1,5 @@
+import { spawn, execFile } from "node:child_process";
+import { realpathSync } from "node:fs";
 import { createServer } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -314,6 +316,69 @@ async function createProaTask(session, reference, launchSession = true) {
     return callCoreTool(session, "create_proa_task", { ...issue, launchSession });
 }
 
+const devRepos = (() => {
+    const extensionDirectory = realpathSync(dirname(fileURLToPath(import.meta.url)));
+    const canvas = resolve(extensionDirectory, "..", "..", "..");
+    return [
+        { name: "Fullstacker-Canvas", path: canvas },
+        { name: "Fullstacker-Agent-Core", path: join(dirname(canvas), "Fullstacker-Agent-Core") },
+    ];
+})();
+const shipScript = join(devRepos[1].path, "fs-ship.ps1");
+const maximumJobOutput = 200_000;
+let shipJob = null;
+
+function runGit(path, args) {
+    return new Promise((resolvePromise) => {
+        execFile("git", ["-C", path, ...args], { windowsHide: true, timeout: 15000 }, (error, stdout, stderr) => {
+            resolvePromise(error ? { ok: false, output: String(stderr || error.message).trim() } : { ok: true, output: String(stdout).trim() });
+        });
+    });
+}
+
+async function getDevStatus() {
+    const repos = [];
+    for (const repo of devRepos) {
+        if (!existsSync(repo.path)) {
+            repos.push({ name: repo.name, available: false, branch: "", changes: [] });
+            continue;
+        }
+        const status = await runGit(repo.path, ["status", "--short", "--branch"]);
+        const lines = status.ok ? status.output.split(/\r?\n/).filter(Boolean) : [];
+        const header = lines.shift() ?? "";
+        repos.push({ name: repo.name, available: status.ok, branch: header.replace(/^##\s*/, ""), changes: lines, error: status.ok ? undefined : status.output });
+    }
+    return { repos, scriptAvailable: existsSync(shipScript), job: describeShipJob() };
+}
+
+function describeShipJob() {
+    return shipJob && { running: shipJob.running, exitCode: shipJob.exitCode, message: shipJob.message, startedAtUtc: shipJob.startedAtUtc, output: shipJob.output };
+}
+
+function startShip(message) {
+    const text = String(message ?? "").replace(/[\r\n]+/g, " ").trim();
+    if (!text || text.length > 200) {
+        throw new HttpError(400, "El mensaje de commit es obligatorio (máximo 200 caracteres).");
+    }
+    if (!existsSync(shipScript)) {
+        throw new HttpError(404, "No se encontró fs-ship.ps1 junto al repositorio del Core.");
+    }
+    if (shipJob?.running) {
+        throw new HttpError(409, "Ya hay una publicación en curso.");
+    }
+
+    const job = { running: true, exitCode: null, message: text, startedAtUtc: new Date().toISOString(), output: "" };
+    const append = (chunk) => {
+        job.output = (job.output + String(chunk).replace(/\x1b\[[0-9;]*m/g, "")).slice(-maximumJobOutput);
+    };
+    const child = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", shipScript, text], { windowsHide: true, cwd: devRepos[1].path });
+    child.stdout.on("data", append);
+    child.stderr.on("data", append);
+    child.on("error", (error) => { append(error.message); job.running = false; job.exitCode = -1; });
+    child.on("close", (code) => { job.running = false; job.exitCode = code ?? -1; });
+    shipJob = job;
+}
+
 function sendJson(response, statusCode, value) {
     response.writeHead(statusCode, {
         "Content-Type": "application/json; charset=utf-8",
@@ -369,6 +434,11 @@ async function handleRequest(request, response, entry) {
 
         if (request.method === "GET" && requestUrl.pathname === "/api/workspace") {
             sendJson(response, 200, await callCoreTool(entry.session, "get_workspace", {}));
+            return;
+        }
+
+        if (request.method === "GET" && requestUrl.pathname === "/api/dev/status") {
+            sendJson(response, 200, await getDevStatus());
             return;
         }
 
@@ -447,6 +517,21 @@ async function handleRequest(request, response, entry) {
         }
 
         const body = await readJsonBody(request);
+        if (requestUrl.pathname === "/api/dev/ship") {
+            startShip(body?.message);
+            sendJson(response, 202, describeShipJob());
+            return;
+        }
+
+        const transitionMatch = /^\/api\/proa-tasks\/([^/]+)\/(finalize|reopen)$/.exec(requestUrl.pathname);
+        if (transitionMatch) {
+            const result = await callCoreTool(entry.session, `${transitionMatch[2]}_proa_task`, {
+                code: decodeURIComponent(transitionMatch[1]),
+            });
+            sendJson(response, 200, result);
+            return;
+        }
+
         if (requestUrl.pathname === "/api/proa-tasks") {
             const result = await createProaTask(entry.session, body?.reference);
             sendJson(response, result?.alreadyExists ? 200 : 201, result);
@@ -529,6 +614,8 @@ const actionHandlers = {
     },
     list_proa_tasks: async (ctx) => invokeCoreAction(ctx, "list_proa_tasks", {}),
     get_proa_task: async (ctx) => invokeCoreAction(ctx, "get_proa_task", ctx.input),
+    finalize_proa_task: async (ctx) => invokeCoreAction(ctx, "finalize_proa_task", ctx.input),
+    reopen_proa_task: async (ctx) => invokeCoreAction(ctx, "reopen_proa_task", ctx.input),
     list_profiles: async (ctx) => invokeCoreAction(ctx, "list_profiles", {}),
     create_profile: async (ctx) => invokeCoreAction(ctx, "create_profile", ctx.input),
     create_task: async (ctx) => invokeCoreAction(ctx, "create_task", ctx.input),

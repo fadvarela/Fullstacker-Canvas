@@ -14,3 +14,7 @@
 .mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; word-break: break-all; }
 .fab { position: fixed; right: 24px; bottom: 24px; z-index: 30; display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-radius: 999px; font-weight: 700; box-shadow: 0 8px 24px color-mix(in srgb, var(--accent-purple) 40%, transparent); }
 .fab:disabled { opacity: .7; cursor: progress; }
+.nav-tabs { display: flex; gap: 6px; margin: 0 12px; }
+.nav-tabs button[aria-pressed="true"] { border-color: var(--accent-purple); background: var(--surface-secondary); }
+.job-output { max-height: 320px; overflow: auto; margin: 0; padding: 10px; white-space: pre-wrap; border-radius: 6px; background: var(--surface-secondary); }
+.change-list { margin: 6px 0 0; padding-left: 18px; }
