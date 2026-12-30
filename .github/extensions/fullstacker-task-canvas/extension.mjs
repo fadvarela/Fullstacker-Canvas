@@ -788,7 +788,8 @@ const joinedSession = await joinSession({
                 }),
                 open: async (ctx) => {
                     const workspaceRoot = getWorkspaceRoot(ctx.input);
-                    const taskCode = typeof ctx.input?.taskCode === "string" && /^[A-Za-z0-9-]{3,40}$/.test(ctx.input.taskCode) ? ctx.input.taskCode.toUpperCase() : "";
+                    const explicitCode = typeof ctx.input?.taskCode === "string" && /^[A-Za-z0-9-]{3,40}$/.test(ctx.input.taskCode) ? ctx.input.taskCode.toUpperCase() : "";
+                    const taskCode = explicitCode || sessionTaskCode();
                     const configuration = getCoreConfiguration(workspaceRoot, ctx.workingDirectory);
                     await ensureCoreServer(ctx.session, configuration);
                     instanceConfigurations.set(ctx.instanceId, configuration);
@@ -830,10 +831,24 @@ function taskCodeFromFolder(folder, workspaceRoot) {
     return "";
 }
 
+// Each session runs its own extension process; its working folder is recorded in the session state.
+function sessionTaskCode() {
+    try {
+        const sessionId = process.env.SESSION_ID;
+        if (!sessionId) return "";
+        const home = process.env.COPILOT_HOME || join(homedir(), ".copilot");
+        const yaml = readFileSync(join(home, "session-state", sessionId, "workspace.yaml"), "utf8");
+        const cwd = /^cwd:\s*(.+)$/m.exec(yaml)?.[1]?.trim().replace(/^\\\\\?\\/, "");
+        return cwd ? taskCodeFromFolder(resolve(cwd), getWorkspaceRoot({})).toUpperCase() : "";
+    } catch {
+        return "";
+    }
+}
+
 async function autoOpenTaskCanvas() {
     try {
-        const taskCode = taskCodeFromFolder(process.cwd(), getWorkspaceRoot({}));
-        await joinedSession.log(`Fullstacker: cwd=${process.cwd()} tarea=${taskCode || "(ninguna)"}`);
+        const taskCode = sessionTaskCode();
+        await joinedSession.log(`Fullstacker: sesión=${process.env.SESSION_ID} tarea=${taskCode || "(ninguna)"}`);
         if (!taskCode) return;
         await joinedSession.rpc.canvas.open({
             canvasId: declaration.id,
