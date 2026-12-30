@@ -664,11 +664,21 @@ const actionHandlers = {
     list_task_sessions: async (ctx) => invokeCoreAction(ctx, "list_task_sessions", ctx.input),
 };
 
+function canvasIconDataUri() {
+    try {
+        const file = join(dirname(fileURLToPath(import.meta.url)), "assets", "fullstacker-canvas-icon-128.png");
+        return "data:image/png;base64," + readFileSync(file).toString("base64");
+    } catch {
+        return declaration.icon;
+    }
+}
+
 await joinSession({
     canvases: {
         definitions: [
             createCanvas({
                 ...declaration,
+                icon: canvasIconDataUri(),
                 actions: declaration.actions?.map((action) => {
                     const handler = Object.hasOwn(actionHandlers, action.name)
                         ? actionHandlers[action.name]
