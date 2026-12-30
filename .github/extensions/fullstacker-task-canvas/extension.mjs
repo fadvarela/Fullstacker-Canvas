@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -51,17 +52,21 @@ function getCoreConfiguration(workspaceRoot, workingDirectory) {
         throw new CanvasError("working_directory_unavailable", "The session working directory is unavailable.");
     }
 
-    const fullstackerRoot = resolve(workingDirectory, "..");
-    const coreRoot = join(fullstackerRoot, "Fullstacker-Agent-Core");
-    const hostDll = join(
-        coreRoot,
-        "src",
-        "Fullstacker.Agent.McpHost",
-        "bin",
-        "Debug",
-        "net10.0",
-        "Fullstacker.Agent.McpHost.dll",
-    );
+    const configuredCore = process.env.FULLSTACKER_CORE_PATH;
+    const coreRoot = configuredCore
+        ? resolve(configuredCore)
+        : join(resolve(workingDirectory, ".."), "Fullstacker-Agent-Core");
+    const hostName = "Fullstacker.Agent.McpHost.dll";
+    const publishedDll = join(coreRoot, "publish", hostName);
+    const debugDll = join(coreRoot, "src", "Fullstacker.Agent.McpHost", "bin", "Debug", "net10.0", hostName);
+    const hostDll = existsSync(publishedDll) ? publishedDll : debugDll;
+
+    if (!existsSync(hostDll)) {
+        throw new CanvasError(
+            "core_not_built",
+            `Fullstacker Core host not found. Run publish.ps1 in ${coreRoot} (or set FULLSTACKER_CORE_PATH).`,
+        );
+    }
 
     return {
         workspaceRoot,
