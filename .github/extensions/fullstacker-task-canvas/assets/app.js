@@ -269,7 +269,7 @@ async function showTask(code, archiveHint = false) {
           ? sessions.map((s) => el("div", { class: "task-row-meta" },
             el("span", {}, s.name), el("span", { class: "mono" }, s.sessionId), el("span", {}, formatDate(s.createdAtUtc)),
             el("button", { class: "secondary", type: "button", onclick: () => guarded(() => openSession(task.code, s.sessionId)) }, "Abrir")))
-          : el("p", { class: "muted" }, "Aún no se abrió ninguna sesión.")));
+          : el("p", { class: "muted" }, "Aún no se abrió ninguna sesión."))));
 }
 
 const confirmButton = (label, onconfirm, cls = "secondary") => {
