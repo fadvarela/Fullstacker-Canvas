@@ -8,8 +8,6 @@ import { CanvasError, createCanvas, joinSession } from "@microsoft/copilot-sdk/e
 import manifest from "./extension.json" with { type: "json" };
 
 const extensionDirectory = dirname(fileURLToPath(import.meta.url));
-const html = await readFile(join(extensionDirectory, "canvas.html"), "utf8");
-const clientScript = await readFile(join(extensionDirectory, "canvas.js"), "utf8");
 const servers = new Map();
 const instanceConfigurations = new Map();
 const sessionConfigurations = new Map();
