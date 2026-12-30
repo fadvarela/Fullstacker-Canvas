@@ -336,6 +336,40 @@ function runGit(path, args) {
     });
 }
 
+const loadedAtUtc = new Date().toISOString();
+
+async function getAbout(session) {
+    const git = async (args) => {
+        const result = await runGit(devRepos[0].path, args);
+        return result.ok ? result.output : "";
+    };
+    const count = await git(["rev-list", "--count", "HEAD"]);
+    const dirty = Boolean(await git(["status", "--porcelain"]));
+    const canvas = {
+        version: count ? `0.${count}` : "desconocida",
+        commit: await git(["rev-parse", "--short", "HEAD"]),
+        commitDateUtc: await git(["log", "-1", "--format=%cI"]),
+        uncommittedChanges: dirty,
+        loadedAtUtc,
+    };
+
+    const hostDll = sessionConfigurations.get(session.sessionId)?.config?.args?.[0] ?? readHostDllFromMcpConfig();
+    const core = { hostDll: hostDll ?? "", version: "sin información", builtAtUtc: "", baseCommit: "", uncommittedChanges: false, running: false };
+    if (hostDll) {
+        try {
+            const info = JSON.parse(readFileSync(join(dirname(hostDll), "build-info.json"), "utf8").replace(/^\uFEFF/, ""));
+            Object.assign(core, info);
+        } catch {
+            core.note = "El host no tiene build-info.json (¿compilación Debug?).";
+        }
+    }
+    try {
+        core.running = (await session.rpc.mcp.isServerRunning({ serverName: getCoreServerName(session) })).running;
+    } catch {
+    }
+    return { canvas, core };
+}
+
 async function getDevStatus() {
     const repos = [];
     for (const repo of devRepos) {
@@ -434,6 +468,11 @@ async function handleRequest(request, response, entry) {
 
         if (request.method === "GET" && requestUrl.pathname === "/api/workspace") {
             sendJson(response, 200, await callCoreTool(entry.session, "get_workspace", {}));
+            return;
+        }
+
+        if (request.method === "GET" && requestUrl.pathname === "/api/about") {
+            sendJson(response, 200, await getAbout(entry.session));
             return;
         }
 

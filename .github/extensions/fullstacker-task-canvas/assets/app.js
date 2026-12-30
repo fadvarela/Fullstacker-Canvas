@@ -47,8 +47,9 @@ function hero(title, subtitle) {
     el("div", { class: "home-hero-copy" }, el("h2", {}, title), el("p", {}, subtitle)));
 }
 
-async function showHome() {
-  setTab("tasks");
+async function showHome(view = "tasks") {
+  setTab(view);
+  if (view === "done") return showDone();
   const input = el("input", {
     name: "reference",
     type: "text",
@@ -85,18 +86,20 @@ async function showHome() {
   main.replaceChildren(
     hero("Tareas de trabajo", "Ingresá una PROA: se obtiene su metadata de Jira, se crea su carpeta en el Workspace y se abre la sesión en Copilot App."),
     form,
-    ...taskGroups(tasks));
+    el("h2", {}, `En curso (${tasks.filter((t) => t.state !== "Finalizado").length})`),
+    ...taskList(tasks.filter((t) => t.state !== "Finalizado"), "No hay tareas en curso."));
 }
 
-function taskGroups(tasks) {
-  if (!tasks.length) {
-    return [el("h2", {}, "Tareas"), el("div", { class: "card empty" }, "Todavía no hay tareas en el Workspace.")];
-  }
-  const groups = [["EnCurso", "En curso"], ["Finalizado", "Finalizadas"]];
-  return groups.flatMap(([state, label]) => {
-    const items = tasks.filter((t) => (t.state ?? "EnCurso") === state);
-    return items.length ? [el("h2", {}, `${label} (${items.length})`), el("div", { class: "stack" }, items.map(taskRow))] : [];
-  });
+async function showDone() {
+  const tasks = (await api("/api/proa-tasks")).filter((t) => t.state === "Finalizado");
+  main.replaceChildren(
+    hero("Tareas finalizadas", "Podés abrir una tarea finalizada para ver su detalle o reabrirla (vuelve a En curso)."),
+    el("h2", {}, `Finalizadas (${tasks.length})`),
+    ...taskList(tasks, "Todavía no hay tareas finalizadas."));
+}
+
+function taskList(tasks, emptyText) {
+  return [tasks.length ? el("div", { class: "stack" }, tasks.map(taskRow)) : el("div", { class: "card empty" }, emptyText)];
 }
 
 async function changeState(code, action) {
@@ -117,7 +120,7 @@ function taskRow(task) {
 async function showTask(code, archiveHint = false) {
   const { task, sessions } = await api(`/api/proa-tasks/${encodeURIComponent(code)}`);
   main.replaceChildren(
-    el("button", { class: "secondary", type: "button", onclick: () => guarded(showHome) }, "← Volver"),
+    el("button", { class: "secondary", type: "button", onclick: () => guarded(() => showHome(task.state === "Finalizado" ? "done" : "tasks")) }, "← Volver"),
     el("div", { class: "stack" },
       el("div", { class: "card" },
         el("h2", { class: "task-detail-title" }, `${task.code} — ${task.title}`),
@@ -141,6 +144,7 @@ let devTimer = null;
 function setTab(name) {
   clearTimeout(devTimer);
   document.getElementById("tab-tasks").setAttribute("aria-pressed", String(name === "tasks"));
+  document.getElementById("tab-done").setAttribute("aria-pressed", String(name === "done"));
   document.getElementById("tab-dev").setAttribute("aria-pressed", String(name === "dev"));
 }
 
@@ -201,9 +205,29 @@ async function showDev() {
   if (status.job?.running) devTimer = setTimeout(() => guarded(poll), 1500);
 }
 
-document.getElementById("brand-home").addEventListener("click", () => guarded(showHome));
-document.getElementById("tab-tasks").addEventListener("click", () => guarded(showHome));
+document.getElementById("brand-home").addEventListener("click", () => guarded(() => showHome("tasks")));
+document.getElementById("tab-tasks").addEventListener("click", () => guarded(() => showHome("tasks")));
+document.getElementById("tab-done").addEventListener("click", () => guarded(() => showHome("done")));
 document.getElementById("tab-dev").addEventListener("click", () => guarded(showDev));
+const aboutPanel = document.getElementById("about");
+const loadAbout = async () => {
+  const { canvas, core } = await api("/api/about");
+  const fmt = (v) => (v ? new Date(v).toLocaleString("es-AR") : "—");
+  const row = (label, value) => el("div", { class: "about-row" }, el("span", {}, label), el("span", { class: "mono" }, value));
+  document.getElementById("about-body").replaceChildren(
+    el("h3", {}, "Canvas"),
+    row("Versión", `${canvas.version} (${canvas.commit || "sin commit"})${canvas.uncommittedChanges ? " · con cambios sin commitear" : ""}`),
+    row("Último commit", fmt(canvas.commitDateUtc)),
+    row("Cargado", fmt(canvas.loadedAtUtc)),
+    el("h3", {}, "MCP Core"),
+    row("Versión", `${core.version}${core.baseCommit ? ` (${core.baseCommit})` : ""}${core.uncommittedChanges ? " · compilado con cambios" : ""}`),
+    row("Compilado", fmt(core.builtAtUtc)),
+    row("Estado", core.running ? "En ejecución" : "Detenido"),
+    row("Host", core.hostDll || "—"),
+    core.note ? el("p", {}, core.note) : "");
+};
+aboutPanel.addEventListener("toggle", () => aboutPanel.open && guarded(loadAbout));
+
 guarded(async () => {
   const info = await api("/api/workspace");
   document.getElementById("workspace-label").textContent = info.rootPath;

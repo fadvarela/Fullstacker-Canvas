@@ -15,11 +15,16 @@
       <img src="/fullstacker-canvas-wide.png" alt="" />
     </button>
     <nav class="nav-tabs" aria-label="Secciones">
-      <button id="tab-tasks" class="secondary" type="button" aria-pressed="true">Tareas</button>
+      <button id="tab-tasks" class="secondary" type="button" aria-pressed="true">En curso</button>
+      <button id="tab-done" class="secondary" type="button" aria-pressed="false">Finalizadas</button>
       <button id="tab-dev" class="secondary" type="button" aria-pressed="false">Desarrollo</button>
     </nav>
     <span id="workspace-label" class="muted workspace-label"></span>
   </header>
+  <details id="about" class="about">
+    <summary>Versiones y build</summary>
+    <div id="about-body" class="about-body muted">Cargando…</div>
+  </details>
   <div id="banner" role="status" aria-live="polite" class="banner" hidden></div>
   <main id="main" tabindex="-1"><p>Cargando…</p></main>
   <script src="/app.js" type="module"></script>

@@ -18,3 +18,10 @@
 .nav-tabs button[aria-pressed="true"] { border-color: var(--accent-purple); background: var(--surface-secondary); }
 .job-output { max-height: 320px; overflow: auto; margin: 0; padding: 10px; white-space: pre-wrap; border-radius: 6px; background: var(--surface-secondary); }
 .change-list { margin: 6px 0 0; padding-left: 18px; }
+
+.about { margin: 0 1rem; font-size: 0.8rem; }
+.about summary { cursor: pointer; color: var(--muted, #8b8fa3); }
+.about-body { padding: 0.5rem 0; }
+.about-body h3 { margin: 0.5rem 0 0.25rem; font-size: 0.85rem; }
+.about-row { display: flex; gap: 1rem; justify-content: space-between; padding: 0.1rem 0; }
+.about-row .mono { word-break: break-all; text-align: right; }
