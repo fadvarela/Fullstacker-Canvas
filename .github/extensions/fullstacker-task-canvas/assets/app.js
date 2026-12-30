@@ -2,7 +2,6 @@ const params = new URLSearchParams(location.search);
 const token = params.get("token") ?? "";
 const main = document.getElementById("main");
 const banner = document.getElementById("banner");
-const state = { profiles: [], profileId: null };
 
 async function api(path, options = {}) {
   const response = await fetch(path, {
@@ -49,116 +48,71 @@ function hero(title, subtitle) {
 }
 
 async function showHome() {
-  state.profiles = await api("/api/profiles");
-  if (!state.profiles.some((p) => p.profileId === state.profileId)) state.profileId = state.profiles[0]?.profileId ?? null;
+  const input = el("input", {
+    name: "reference",
+    type: "text",
+    maxlength: "500",
+    required: true,
+    placeholder: "PROA-318659 o https://signe.atlassian.net/browse/PROA-318659",
+  });
+  const submit = el("button", { class: "primary", type: "submit" }, "Crear");
+  const form = el("form", { class: "card stack" },
+    el("label", { class: "field" }, "Código o link de la PROA", input),
+    el("div", { class: "row" }, submit));
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    guarded(async () => {
+      submit.disabled = true;
+      submit.textContent = "Creando…";
+      try {
+        const result = await api("/api/proa-tasks", { method: "POST", body: { reference: input.value } });
+        await showHome();
+        notify(result.sessionError
+          ? `Tarea ${result.task.code} creada, pero la sesión falló: ${result.sessionError}`
+          : result.alreadyExists
+            ? `La tarea ${result.task.code} ya existía; no se modificó.`
+            : `Tarea ${result.task.code} creada y sesión abierta en Copilot App.`,
+        result.sessionError ? "error" : "ok");
+      } finally {
+        submit.disabled = false;
+        submit.textContent = "Crear";
+      }
+    });
+  });
 
-  const tabs = el("div", { class: "profile-tabs" }, state.profiles.map((profile) =>
-    el("button", {
-      type: "button",
-      "aria-pressed": String(profile.profileId === state.profileId),
-      onclick: () => { state.profileId = profile.profileId; guarded(showHome); },
-    }, profile.displayName)));
-  tabs.append(el("button", { type: "button", class: "secondary", onclick: () => guarded(createProfile) }, "+ Perfil"));
-
-  const content = [
-    hero("Tareas de trabajo", "Creá una tarea, se genera su carpeta en el Workspace y abrila en Copilot App con un clic."),
-    el("div", { class: "stack" }, tabs),
-  ];
-
-  if (state.profileId) {
-    const tasks = await api(`/api/tasks?profileId=${state.profileId}`);
-    content.push(el("div", { class: "row" },
-      el("h2", {}, "Tareas"),
-      el("button", { type: "button", class: "primary", onclick: () => guarded(createTask) }, "+ Nueva tarea")));
-    content.push(el("div", { class: "stack" }, tasks.length
+  const tasks = await api("/api/proa-tasks");
+  main.replaceChildren(
+    hero("Tareas de trabajo", "Ingresá una PROA: se obtiene su metadata de Jira, se crea su carpeta en el Workspace y se abre la sesión en Copilot App."),
+    form,
+    el("h2", {}, "Tareas"),
+    el("div", { class: "stack" }, tasks.length
       ? tasks.map(taskRow)
-      : el("div", { class: "card empty" }, "Todavía no hay tareas en este perfil.")));
-  } else {
-    content.push(el("div", { class: "card empty" }, "Creá un perfil para empezar."));
-  }
-
-  main.replaceChildren(...content);
+      : el("div", { class: "card empty" }, "Todavía no hay tareas en el Workspace.")));
 }
 
 function taskRow(task) {
   return el("div", { class: "card task-row" },
     el("div", { class: "task-row-content" },
       el("div", { class: "task-row-heading" },
-        el("button", { class: "task-title-button", type: "button", onclick: () => guarded(() => showTask(task.taskId)) }, task.title)),
-      el("div", { class: "task-row-meta" }, el("span", {}, task.status), el("span", {}, formatDate(task.createdAtUtc)))));
+        el("button", { class: "task-title-button", type: "button", onclick: () => guarded(() => showTask(task.code)) }, `${task.code} — ${task.title}`)),
+      el("div", { class: "task-row-meta" }, el("span", {}, task.jiraStatus ?? ""), el("span", {}, formatDate(task.createdAtUtc)))));
 }
 
-function formDialog(title, fields, submitLabel) {
-  return new Promise((resolve) => {
-    const form = el("form", { method: "dialog" }, el("h2", {}, title),
-      fields.map((f) => el("label", { class: "field" }, f.label,
-        f.multiline ? el("textarea", { name: f.name, maxlength: f.max }) : el("input", { name: f.name, type: "text", maxlength: f.max, required: f.required }))),
-      el("div", { class: "row" },
-        el("button", { class: "primary", type: "submit" }, submitLabel),
-        el("button", { class: "secondary", type: "button", value: "cancel" }, "Cancelar")));
-    const dialog = el("dialog", {}, form);
-    form.querySelector("[value=cancel]").addEventListener("click", () => dialog.close("cancel"));
-    dialog.addEventListener("close", () => {
-      const values = Object.fromEntries(new FormData(form));
-      dialog.remove();
-      resolve(dialog.returnValue === "cancel" ? null : values);
-    });
-    document.body.append(dialog);
-    dialog.showModal();
-  });
-}
-
-async function createProfile() {
-  const values = await formDialog("Nuevo perfil", [{ name: "displayName", label: "Nombre", max: 80, required: true }], "Crear");
-  if (!values) return;
-  const profile = await api("/api/profiles", { method: "POST", body: { displayName: values.displayName } });
-  state.profileId = profile.profileId;
-  await showHome();
-}
-
-async function createTask() {
-  const values = await formDialog("Nueva tarea", [
-    { name: "title", label: "Título", max: 120, required: true },
-    { name: "description", label: "Descripción", max: 4000, multiline: true },
-  ], "Crear");
-  if (!values) return;
-  const result = await api("/api/tasks", {
-    method: "POST",
-    body: { requestId: crypto.randomUUID(), profileId: state.profileId, title: values.title, description: values.description },
-  });
-  await showTask(result.task.taskId);
-}
-
-async function showTask(taskId) {
-  const [task, sessions] = await Promise.all([
-    api(`/api/tasks/${taskId}?profileId=${state.profileId}`),
-    api(`/api/tasks/${taskId}/sessions?profileId=${state.profileId}`),
-  ]);
-
-  const fab = el("button", { class: "primary fab", type: "button" }, "🚀 Abrir en Copilot App");
-  fab.addEventListener("click", () => guarded(async () => {
-    fab.disabled = true;
-    fab.textContent = "Creando sesión…";
-    try {
-      const launched = await api(`/api/tasks/${taskId}/launch`, { method: "POST", body: { profileId: state.profileId } });
-      notify(`Sesión "${launched.session.name}" abierta en Copilot App.`);
-    } finally {
-      await showTask(taskId).catch(() => {});
-    }
-  }));
-
+async function showTask(code) {
+  const { task, sessions } = await api(`/api/proa-tasks/${encodeURIComponent(code)}`);
   main.replaceChildren(
     el("button", { class: "secondary", type: "button", onclick: () => guarded(showHome) }, "← Volver"),
     el("div", { class: "stack" },
       el("div", { class: "card" },
-        el("h2", { class: "task-detail-title" }, task.title),
-        el("div", { class: "task-row-meta" }, el("span", {}, task.status), el("span", {}, formatDate(task.createdAtUtc))),
-        el("p", { class: "task-detail-description" }, task.description || "Sin descripción.")),
+        el("h2", { class: "task-detail-title" }, `${task.code} — ${task.title}`),
+        el("div", { class: "task-row-meta" },
+          el("span", {}, task.jiraStatus ?? ""), el("span", {}, task.issueType ?? ""), el("span", {}, formatDate(task.createdAtUtc))),
+        el("p", { class: "task-detail-description" }, task.description || "Sin descripción."),
+        el("p", { class: "muted mono" }, task.folderPath)),
       el("div", { class: "card" }, el("h3", {}, "Sesiones de Copilot"),
         sessions.length
           ? sessions.map((s) => el("div", { class: "task-row-meta" }, el("span", {}, s.name), el("span", { class: "mono" }, s.sessionId), el("span", {}, formatDate(s.createdAtUtc))))
-          : el("p", { class: "muted" }, "Aún no se abrió ninguna sesión."))),
-    fab);
+          : el("p", { class: "muted" }, "Aún no se abrió ninguna sesión."))));
 }
 
 document.getElementById("brand-home").addEventListener("click", () => guarded(showHome));

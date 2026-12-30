@@ -209,6 +209,111 @@ async function callCoreTool(session, toolName, args) {
     }
 }
 
+function parseProaReference(reference) {
+    const text = String(reference ?? "").trim();
+    const match = /([A-Za-z][A-Za-z0-9]+-\d+)/.exec(text);
+    if (!match || text.length > 500) {
+        throw new HttpError(400, "Ingresá un código (PROA-123456) o un link de Jira válido.");
+    }
+
+    let host = "signe.atlassian.net";
+    try {
+        const url = new URL(text);
+        if (/\.atlassian\.net$/i.test(url.hostname)) {
+            host = url.hostname.toLowerCase();
+        }
+    } catch {
+        // plain issue key
+    }
+
+    return { key: match[1].toUpperCase(), host };
+}
+
+function extractJsonObjects(text) {
+    const objects = [];
+    for (let start = text.indexOf("{"); start !== -1; start = text.indexOf("{", start + 1)) {
+        let depth = 0;
+        let inString = false;
+        let escaped = false;
+        for (let index = start; index < text.length; index++) {
+            const char = text[index];
+            if (inString) {
+                if (escaped) escaped = false;
+                else if (char === "\\") escaped = true;
+                else if (char === '"') inString = false;
+            } else if (char === '"') inString = true;
+            else if (char === "{") depth++;
+            else if (char === "}" && --depth === 0) {
+                try {
+                    objects.push(JSON.parse(text.slice(start, index + 1)));
+                    start = index;
+                } catch {
+                    // not JSON, keep scanning
+                }
+                break;
+            }
+        }
+    }
+    return objects;
+}
+
+const textOf = (value) => (typeof value === "string" ? value : value?.displayName ?? value?.name ?? value?.value ?? undefined);
+
+function normalizeJiraIssue(text, key, host) {
+    const objects = extractJsonObjects(text);
+    const rich = objects.map((o) => o?.issues?.nodes?.[0]).find(Boolean);
+    const basic = objects.find((o) => o?.data?.fields)?.data ?? objects.find((o) => o?.fields);
+    const fields = { ...(basic?.fields ?? {}), ...(rich?.fields ?? {}) };
+    const title = textOf(fields.summary);
+    if (!title) {
+        throw new CoreToolError(`Jira no devolvió el requerimiento ${key}. Verificá el código y tu acceso.`);
+    }
+
+    const description = typeof fields.description === "string"
+        ? fields.description
+        : rich?.fields?.description ?? "";
+    const names = (items) => (Array.isArray(items) ? items.map(textOf).filter(Boolean) : []);
+    return {
+        key,
+        title,
+        description: typeof description === "string" ? description : JSON.stringify(description),
+        url: rich?.webUrl ?? `https://${host}/browse/${key}`,
+        status: textOf(fields.status),
+        issueType: textOf(fields.issuetype),
+        priority: textOf(fields.priority),
+        reporter: textOf(fields.reporter),
+        assignee: textOf(fields.assignee),
+        createdAt: textOf(fields.created),
+        labels: names(fields.labels),
+        components: names(fields.components),
+    };
+}
+
+async function fetchJiraIssue(session, reference) {
+    const { key, host } = parseProaReference(reference);
+    let result;
+    try {
+        result = await session.rpc.mcp.callTool({
+            serverName: "jira-mcp",
+            toolName: "getJiraIssue",
+            arguments: { cloudId: host, issueIdOrKey: key },
+        });
+    } catch (error) {
+        throw new CoreToolError(`No se pudo consultar Jira (servidor "jira-mcp"): ${error.message}`);
+    }
+
+    if (!result || result.isError === true) {
+        throw new CoreToolError(toolText(result) || "El servidor MCP de Jira (jira-mcp) no respondió.");
+    }
+
+    return normalizeJiraIssue(toolText(result), key, host);
+}
+
+async function createProaTask(session, reference, launchSession = true) {
+    const issue = await fetchJiraIssue(session, reference);
+    return callCoreTool(session, "create_proa_task", { ...issue, launchSession });
+}
+
 function sendJson(response, statusCode, value) {
     response.writeHead(statusCode, {
         "Content-Type": "application/json; charset=utf-8",
@@ -281,6 +386,21 @@ async function handleRequest(request, response, entry) {
             return;
         }
 
+        if (request.method === "GET" && requestUrl.pathname === "/api/proa-tasks") {
+            sendJson(response, 200, await callCoreTool(entry.session, "list_proa_tasks", {}));
+            return;
+        }
+
+        const proaMatch = /^\/api\/proa-tasks\/([^/]+)$/.exec(requestUrl.pathname);
+        if (request.method === "GET" && proaMatch) {
+            const details = await callCoreTool(entry.session, "get_proa_task", { code: decodeURIComponent(proaMatch[1]) });
+            if (!details) {
+                throw new HttpError(404, "Tarea no encontrada.");
+            }
+            sendJson(response, 200, details);
+            return;
+        }
+
         if (request.method === "GET" && requestUrl.pathname === "/api/profiles") {
             const profiles = await callCoreTool(entry.session, "list_profiles", {});
             sendJson(response, 200, profiles);
@@ -327,6 +447,12 @@ async function handleRequest(request, response, entry) {
         }
 
         const body = await readJsonBody(request);
+        if (requestUrl.pathname === "/api/proa-tasks") {
+            const result = await createProaTask(entry.session, body?.reference);
+            sendJson(response, result?.alreadyExists ? 200 : 201, result);
+            return;
+        }
+
         if (requestUrl.pathname === "/api/profiles") {
             const profile = await callCoreTool(entry.session, "create_profile", {
                 displayName: body?.displayName,
@@ -396,6 +522,13 @@ async function invokeCoreAction(ctx, toolName, args) {
 }
 
 const actionHandlers = {
+    create_proa_task: async (ctx) => {
+        const configuration = getInstanceConfiguration(ctx);
+        await ensureCoreServer(ctx.session, configuration);
+        return createProaTask(ctx.session, ctx.input?.reference, ctx.input?.launchSession ?? true);
+    },
+    list_proa_tasks: async (ctx) => invokeCoreAction(ctx, "list_proa_tasks", {}),
+    get_proa_task: async (ctx) => invokeCoreAction(ctx, "get_proa_task", ctx.input),
     list_profiles: async (ctx) => invokeCoreAction(ctx, "list_profiles", {}),
     create_profile: async (ctx) => invokeCoreAction(ctx, "create_profile", ctx.input),
     create_task: async (ctx) => invokeCoreAction(ctx, "create_task", ctx.input),

@@ -19,6 +19,33 @@
       },
       "actions": [
         {
+          "name": "create_proa_task",
+          "description": "Obtiene la metadata de Jira de una PROA (código o link), crea su carpeta en el Workspace y abre la sesión en Copilot App.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "reference": { "type": "string", "minLength": 1, "maxLength": 500 },
+              "launchSession": { "type": "boolean" }
+            },
+            "required": ["reference"],
+            "additionalProperties": false
+          }
+        },
+        {
+          "name": "list_proa_tasks",
+          "description": "Lista las tareas PROA del Workspace."
+        },
+        {
+          "name": "get_proa_task",
+          "description": "Obtiene una tarea PROA y sus sesiones por código.",
+          "inputSchema": {
+            "type": "object",
+            "properties": { "code": { "type": "string", "minLength": 1 } },
+            "required": ["code"],
+            "additionalProperties": false
+          }
+        },
+        {
           "name": "list_profiles",
           "description": "List profiles from the configured Workspace."
         },
