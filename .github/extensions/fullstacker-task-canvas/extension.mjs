@@ -9,6 +9,17 @@ import { CanvasError, createCanvas, joinSession } from "@microsoft/copilot-sdk/e
 import manifest from "./extension.json" with { type: "json" };
 
 const extensionDirectory = dirname(fileURLToPath(import.meta.url));
+const assetDirectory = join(extensionDirectory, "assets");
+const staticAssets = new Map([
+    ["/", ["index.html", "text/html; charset=utf-8"]],
+    ["/index.html", ["index.html", "text/html; charset=utf-8"]],
+    ["/app.js", ["app.js", "text/javascript; charset=utf-8"]],
+    ["/styles.css", ["styles.css", "text/css; charset=utf-8"]],
+    ["/fullstacker.css", ["fullstacker.css", "text/css; charset=utf-8"]],
+    ["/fullstacker-canvas-icon.png", ["fullstacker-canvas-icon.png", "image/png"]],
+    ["/fullstacker-canvas-wide.png", ["fullstacker-canvas-wide.png", "image/png"]],
+    ["/FullstackerCanvas.ico", ["FullstackerCanvas.ico", "image/x-icon"]],
+]);
 const servers = new Map();
 const instanceConfigurations = new Map();
 const sessionConfigurations = new Map();
@@ -347,6 +358,7 @@ async function handleRequest(request, response, entry) {
             return;
         }
 
+        console.error("Fullstacker Canvas request failed:", error);
         await entry.session.log(`Fullstacker Canvas request failed: ${error.message}`, { level: "error" });
         sendJson(response, 502, { error: "Fullstacker Core could not complete the request. See the session log." });
     }
