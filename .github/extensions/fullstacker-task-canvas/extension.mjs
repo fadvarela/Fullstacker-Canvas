@@ -2,7 +2,7 @@ import { spawn, execFile } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { createServer } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { readFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
@@ -589,7 +589,7 @@ async function handleRequest(request, response, entry) {
             if (!details) {
                 throw new HttpError(404, "Tarea no encontrada.");
             }
-            sendJson(response, 200, details);
+            sendJson(response, 200, { ...details, parentSessionId: readParentSession(details.task?.folderPath) });
             return;
         }
 
@@ -649,7 +649,9 @@ async function handleRequest(request, response, entry) {
         if (sessionMatch) {
             const code = decodeURIComponent(sessionMatch[1]);
             if (sessionMatch[2] === "launch-session") {
-                sendJson(response, 201, await callCoreTool(entry.session, "launch_proa_session", { code }));
+                const launched = await callCoreTool(entry.session, "launch_proa_session", { code });
+                await recordParentSession(entry.session, code);
+                sendJson(response, 201, launched);
                 return;
             }
 
@@ -659,7 +661,18 @@ async function handleRequest(request, response, entry) {
                 || !details.sessions.some((s) => s.sessionId.toLowerCase() === sessionId.toLowerCase())) {
                 throw new HttpError(404, "Sesión no encontrada en la tarea.");
             }
-            spawn("cmd.exe", ["/c", "start", "", `ghapp://sessions/${sessionId}`], { windowsHide: true, stdio: "ignore", detached: true }).unref();
+            openAppSession(sessionId);
+            sendJson(response, 200, { opened: true });
+            return;
+        }
+
+        if (requestUrl.pathname === "/api/open-parent") {
+            const details = await callCoreTool(entry.session, "get_proa_task", { code: String(body?.code ?? "") });
+            const parent = readParentSession(details?.task?.folderPath);
+            if (!parent) {
+                throw new HttpError(404, "Esta tarea no tiene sesión general de origen.");
+            }
+            openAppSession(parent);
             sendJson(response, 200, { opened: true });
             return;
         }
@@ -675,12 +688,14 @@ async function handleRequest(request, response, entry) {
 
         if (requestUrl.pathname === "/api/proa-tasks/manual") {
             const result = await createManualTask(entry.session, body);
+            await recordParentSession(entry.session, result?.task?.code ?? result?.code);
             sendJson(response, result?.alreadyExists ? 200 : 201, result);
             return;
         }
 
         if (requestUrl.pathname === "/api/proa-tasks") {
             const result = await createProaTask(entry.session, body?.reference);
+            await recordParentSession(entry.session, result?.task?.code ?? result?.code);
             sendJson(response, result?.alreadyExists ? 200 : 201, result);
             return;
         }
@@ -719,6 +734,32 @@ async function handleRequest(request, response, entry) {
         console.error("Fullstacker Canvas request failed:", error);
         await entry.session.log(`Fullstacker Canvas request failed: ${error.message}`, { level: "error" });
         sendJson(response, 502, { error: "Fullstacker Core could not complete the request. See the session log." });
+    }
+}
+
+const PARENT_FILE = ".fullstacker-parent";
+
+function readParentSession(folder) {
+    try {
+        const id = readFileSync(join(folder, PARENT_FILE), "utf8").trim();
+        return uuidPattern.test(id) ? id : "";
+    } catch {
+        return "";
+    }
+}
+
+function openAppSession(sessionId) {
+    spawn("cmd.exe", ["/c", "start", "", `ghapp://sessions/${sessionId}`], { windowsHide: true, stdio: "ignore", detached: true }).unref();
+}
+
+// Remembers the general (Full) session that launched task sessions; task-mode sessions never overwrite it.
+async function recordParentSession(session, code) {
+    try {
+        if (!code || sessionTaskCode()) return;
+        const details = await callCoreTool(session, "get_proa_task", { code });
+        if (details?.task?.folderPath) writeFileSync(join(details.task.folderPath, PARENT_FILE), session.sessionId);
+    } catch {
+        // Best effort: the back button simply won't appear.
     }
 }
 

@@ -221,9 +221,11 @@ function taskRow(task) {
 }
 
 async function showTask(code, archiveHint = false) {
-  const { task, sessions } = await api(`/api/proa-tasks/${encodeURIComponent(code)}`);
+  const { task, sessions, parentSessionId } = await api(`/api/proa-tasks/${encodeURIComponent(code)}`);
   main.replaceChildren(
-    lockedTask ? "" : el("button", { class: "secondary", type: "button", onclick: () => guarded(() => showHome(task.state === "Finalizado" ? "done" : "tasks")) }, "← Volver"),
+    lockedTask
+      ? (parentSessionId ? el("button", { class: "secondary", type: "button", onclick: () => guarded(async () => { await api("/api/open-parent", { method: "POST", body: { code: task.code } }); }) }, "← Volver") : "")
+      : el("button", { class: "secondary", type: "button", onclick: () => guarded(() => showHome(task.state === "Finalizado" ? "done" : "tasks")) }, "← Volver"),
     el("div", { class: "card actions-panel" },
       el("h3", {}, "Acciones"),
       el("div", { class: "row" },
@@ -240,7 +242,7 @@ async function showTask(code, archiveHint = false) {
         el("div", { class: "task-row-meta" },
           el("span", {}, task.state === "Finalizado" ? "Finalizada" : "En curso")),
         archiveHint ? el("p", { class: "muted" }, "La carpeta se movió a Finalizado. Archivá la sesión manualmente desde Copilot App.") : ""),
-      el("div", { class: "card" }, el("h3", {}, "Sesiones de Copilot"),
+      lockedTask ? "" : el("div", { class: "card" }, el("h3", {}, "Sesiones de Copilot"),
         sessions.length
           ? sessions.map((s) => el("div", { class: "task-row-meta" },
             el("span", {}, s.name), el("span", { class: "mono" }, s.sessionId), el("span", {}, formatDate(s.createdAtUtc)),
