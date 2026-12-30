@@ -169,7 +169,7 @@ async function loadSuggestions(container) {
             : `Tarea ${result.task.code} creada y sesión abierta en Copilot App.`,
           result.sessionError ? "error" : "ok");
         }));
-        const kindLabel = { ticket: "Ticket", tactica: "Táctica", evolutiva: "Evolutiva" }[issue.kind];
+        const kindLabel = { ticket: "Ticket", tactica: "Táctica", evolutiva: "Evolutiva" }[issue.kind] ?? (issue.classification || "Sin clasif.");
         return el("div", { class: `suggestion-row kind-${issue.kind}`, title: [kindLabel, issue.issueType, issue.priority, issue.status].filter(Boolean).join(" · ") },
           el("span", { class: `kind-badge kind-${issue.kind}` }, kindLabel),
           el("strong", { class: "mono" }, issue.key),

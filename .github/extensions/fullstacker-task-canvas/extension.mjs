@@ -320,7 +320,7 @@ async function listAssignedJiraIssues(session) {
             arguments: {
                 cloudId: "signe.atlassian.net",
                 jql: 'assignee = currentUser() AND (sprint in openSprints() OR project = T2) AND statusCategory != Done AND issuetype not in subTaskIssueTypes() ORDER BY updated DESC',
-                fields: ["summary", "status", "issuetype", "priority"],
+                fields: ["summary", "status", "issuetype", "priority", "customfield_10085"],
                 maxResults: 50,
             },
         });
@@ -333,16 +333,23 @@ async function listAssignedJiraIssues(session) {
 
     const issues = extractJsonObjects(toolText(result)).find((o) => Array.isArray(o?.data?.issues))?.data.issues ?? [];
     const existing = new Set(((await callCoreTool(session, "list_proa_tasks", {})) ?? []).map((t) => String(t.code).toUpperCase()));
-    const rank = { ticket: 0, tactica: 1, evolutiva: 2 };
+    const rank = { ticket: 0, tactica: 1, evolutiva: 2, otro: 3 };
     return issues
         .filter((issue) => issue?.key && !existing.has(String(issue.key).toUpperCase()))
         .map((issue) => {
             const key = String(issue.key);
             const issueType = textOf(issue.fields?.issuetype) ?? "";
-            const kind = !/^PROA-/i.test(key) ? "ticket" : /^(error|incidente|bug)/i.test(issueType) ? "tactica" : "evolutiva";
+            const raw = issue.fields?.customFields?.["Clasificación Historia"]?.value ?? issue.fields?.customfield_10085;
+            const classification = (textOf(raw) ?? "").trim();
+            let kind = "otro";
+            if (!/^PROA-/i.test(key)) kind = "ticket";
+            else if (/t[aá]ctic/i.test(classification)) kind = "tactica";
+            else if (/evolut/i.test(classification)) kind = "evolutiva";
+            else if (!classification && /^(error|incidente|bug)/i.test(issueType)) kind = "tactica";
             return {
                 key,
                 kind,
+                classification,
                 title: textOf(issue.fields?.summary) ?? "",
                 issueType,
                 priority: textOf(issue.fields?.priority) ?? "",
