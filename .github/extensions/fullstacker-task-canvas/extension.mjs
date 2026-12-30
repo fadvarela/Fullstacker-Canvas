@@ -318,11 +318,14 @@ async function createManualTask(session, body) {
         throw new CoreToolError("El título es obligatorio.");
     }
 
-    let key = text(body?.code, 20).toUpperCase();
+    let key = text(body?.code, 30).toUpperCase();
     if (!key) {
+        const now = new Date();
+        const day = `${String(now.getDate()).padStart(2, "0")}${String(now.getMonth() + 1).padStart(2, "0")}${now.getFullYear()}`;
+        const prefix = `ISSUE-${day}-`;
         const tasks = (await callCoreTool(session, "list_proa_tasks", {})) ?? [];
-        const used = tasks.map((t) => /^TAREA-(\d+)$/.exec(t.code)?.[1]).filter(Boolean).map(Number);
-        key = `TAREA-${Math.max(0, ...used) + 1}`;
+        const used = tasks.filter((t) => t.code.startsWith(prefix)).map((t) => Number(t.code.slice(prefix.length)));
+        key = `${prefix}${Math.max(0, ...used) + 1}`;
     }
 
     const labels = text(body?.labels, 500).split(",").map((l) => l.trim()).filter(Boolean);

@@ -54,7 +54,7 @@ function openManualModal(onCreated) {
   const form = el("form", { class: "card stack modal-card" },
     el("h3", {}, "Nueva tarea manual"),
     el("p", { class: "muted" }, "Sin Jira: completá la metadata a mano."),
-    field("Código (opcional; si queda vacío se asigna TAREA-n)", "code", { type: "text", maxlength: "20", placeholder: "Ej. TAREA-1 o ABC-12" }),
+    field("Código (opcional; si queda vacío se asigna ISSUE-DDMMAAAA-n)", "code", { type: "text", maxlength: "30", placeholder: "Ej. ISSUE-30122026-1" }),
     title,
     field("Descripción", "description", { rows: "5", maxlength: "60000" }, "textarea"),
     field("Tipo", "issueType", { type: "text", maxlength: "100", placeholder: "Ej. Evolutiva, Incidente" }),
