@@ -45,7 +45,8 @@ function readMcpServerConfig() {
     const homes = [process.env.COPILOT_HOME, join(homedir(), ".copilot"), process.env.USERPROFILE && join(process.env.USERPROFILE, ".copilot")];
     for (const home of homes.filter(Boolean)) {
         try {
-            const server = JSON.parse(readFileSync(join(home, "mcp-config.json"), "utf8"))?.mcpServers?.fullstacker;
+            const servers = JSON.parse(readFileSync(join(home, "mcp-config.json"), "utf8"))?.mcpServers ?? {};
+            const server = servers["fullstacker-core-mcp"] ?? servers["fullstacker-mcp"] ?? servers.fullstacker;
             if (server) {
                 return server;
             }
