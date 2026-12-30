@@ -263,13 +263,13 @@ async function showTask(code, archiveHint = false) {
         el("div", { class: "task-row-meta" },
           el("span", {}, task.state === "Finalizado" ? "Finalizada" : "En curso")),
         archiveHint ? el("p", { class: "muted" }, "La carpeta se movió a Finalizado. Archivá la sesión manualmente desde Copilot App.") : ""),
+      taskTabs(task),
       lockedTask ? "" : el("div", { class: "card" }, el("h3", {}, "Sesiones de Copilot"),
         sessions.length
           ? sessions.map((s) => el("div", { class: "task-row-meta" },
             el("span", {}, s.name), el("span", { class: "mono" }, s.sessionId), el("span", {}, formatDate(s.createdAtUtc)),
             el("button", { class: "secondary", type: "button", onclick: () => guarded(() => openSession(task.code, s.sessionId)) }, "Abrir")))
-          : el("p", { class: "muted" }, "Aún no se abrió ninguna sesión."))),
-      taskTabs(task));
+          : el("p", { class: "muted" }, "Aún no se abrió ninguna sesión.")));
 }
 
 const confirmButton = (label, onconfirm, cls = "secondary") => {
