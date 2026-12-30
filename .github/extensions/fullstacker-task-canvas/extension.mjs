@@ -311,6 +311,39 @@ async function fetchJiraIssue(session, reference) {
     return normalizeJiraIssue(toolText(result), key, host);
 }
 
+async function listAssignedJiraIssues(session) {
+    let result;
+    try {
+        result = await session.rpc.mcp.callTool({
+            serverName: "jira-mcp",
+            toolName: "searchJiraIssuesUsingJql",
+            arguments: {
+                cloudId: "signe.atlassian.net",
+                jql: 'assignee = currentUser() AND sprint in openSprints() AND statusCategory = "In Progress" ORDER BY updated DESC',
+                fields: ["summary", "status", "issuetype", "priority"],
+                maxResults: 50,
+            },
+        });
+    } catch (error) {
+        throw new CoreToolError(`No se pudo consultar Jira (servidor "jira-mcp"): ${error.message}`);
+    }
+    if (!result || result.isError === true) {
+        throw new CoreToolError(toolText(result) || "El servidor MCP de Jira (jira-mcp) no respondió.");
+    }
+
+    const issues = extractJsonObjects(toolText(result)).find((o) => Array.isArray(o?.data?.issues))?.data.issues ?? [];
+    const existing = new Set(((await callCoreTool(session, "list_proa_tasks", {})) ?? []).map((t) => String(t.code).toUpperCase()));
+    return issues
+        .filter((issue) => issue?.key && !existing.has(String(issue.key).toUpperCase()))
+        .map((issue) => ({
+            key: issue.key,
+            title: textOf(issue.fields?.summary) ?? "",
+            issueType: textOf(issue.fields?.issuetype) ?? "",
+            priority: textOf(issue.fields?.priority) ?? "",
+            status: textOf(issue.fields?.status) ?? "",
+        }));
+}
+
 async function createManualTask(session, body) {
     const text = (value, max) => String(value ?? "").trim().slice(0, max);
     const title = text(body?.title, 300);
@@ -525,7 +558,12 @@ async function handleRequest(request, response, entry) {
             return;
         }
 
-        if (request.method === "GET" && requestUrl.pathname === "/api/proa-tasks") {
+        if (request.method === "GET" && requestUrl.pathname === "/api/jira/assigned") {
+        sendJson(response, 200, await listAssignedJiraIssues(entry.session));
+        return;
+    }
+
+    if (request.method === "GET" && requestUrl.pathname === "/api/proa-tasks") {
             sendJson(response, 200, await callCoreTool(entry.session, "list_proa_tasks", {}));
             return;
         }

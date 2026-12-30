@@ -135,11 +135,47 @@ async function showHome(view = "tasks") {
   });
 
   const tasks = await api("/api/proa-tasks");
+  const suggestions = el("div", { class: "stack" });
   main.replaceChildren(
     hero("Tareas de trabajo", "Ingresá una PROA: se obtiene su metadata de Jira, se crea su carpeta en el Workspace y se abre la sesión en Copilot App."),
     form,
     el("h2", {}, `En curso (${tasks.filter((t) => t.state !== "Finalizado").length})`),
-    ...taskList(tasks.filter((t) => t.state !== "Finalizado"), "No hay tareas en curso."));
+    ...taskList(tasks.filter((t) => t.state !== "Finalizado"), "No hay tareas en curso."),
+    suggestions);
+  loadSuggestions(suggestions);
+}
+
+async function loadSuggestions(container) {
+  container.replaceChildren(el("p", { class: "muted" }, "Buscando tus tareas del sprint en Jira…"));
+  try {
+    const issues = await api("/api/jira/assigned");
+    if (!container.isConnected) return;
+    if (!issues.length) {
+      container.replaceChildren(el("p", { class: "muted" }, "No tenés tareas en curso del sprint sin cargar en el Workspace."));
+      return;
+    }
+    container.replaceChildren(
+      el("h2", {}, `Tuyas en el sprint, sin tomar (${issues.length})`),
+      el("div", { class: "stack" }, issues.map((issue) => {
+        const take = el("button", { class: "primary", type: "button" }, "Tomar");
+        take.addEventListener("click", () => guarded(async () => {
+          take.disabled = true;
+          take.textContent = "Creando…";
+          const result = await api("/api/proa-tasks", { method: "POST", body: { reference: issue.key } });
+          await showHome();
+          notify(result.sessionError
+            ? `Tarea ${result.task.code} creada, pero la sesión falló: ${result.sessionError}`
+            : `Tarea ${result.task.code} creada y sesión abierta en Copilot App.`,
+          result.sessionError ? "error" : "ok");
+        }));
+        return el("div", { class: "card task-row" },
+          el("div", {}, el("strong", {}, issue.key), ` — ${issue.title}`,
+            el("div", { class: "muted" }, [issue.issueType, issue.priority, issue.status].filter(Boolean).join(" · "))),
+          take);
+      })));
+  } catch (error) {
+    if (container.isConnected) container.replaceChildren(el("p", { class: "muted" }, `No se pudo consultar Jira: ${error.message}`));
+  }
 }
 
 async function showDone() {
