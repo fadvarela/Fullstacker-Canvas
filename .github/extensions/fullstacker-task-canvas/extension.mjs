@@ -9,6 +9,9 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CanvasError, createCanvas, joinSession } from "@microsoft/copilot-sdk/extension";
 import manifest from "./extension.json" with { type: "json" };
+import * as taskFiles from "./task-files.mjs";
+import { FileError } from "./task-files.mjs";
+import * as taskGit from "./task-git.mjs";
 
 const extensionDirectory = dirname(fileURLToPath(import.meta.url));
 const assetDirectory = join(extensionDirectory, "assets");
@@ -25,7 +28,7 @@ const staticAssets = new Map([
 const servers = new Map();
 const instanceConfigurations = new Map();
 const sessionConfigurations = new Map();
-const maximumRequestBytes = 32 * 1024;
+const maximumRequestBytes = 1280 * 1024;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const [declaration] = manifest.canvases;
 
@@ -519,6 +522,12 @@ async function readJsonBody(request) {
     }
 }
 
+async function taskFolderOf(session, code) {
+    const details = await callCoreTool(session, "get_proa_task", { code });
+    if (!details?.task?.folderPath) throw new HttpError(404, "Tarea no encontrada.");
+    return details.task.folderPath;
+}
+
 async function handleRequest(request, response, entry) {
     try {
         const requestUrl = new URL(request.url ?? "/", entry.origin);
@@ -580,6 +589,24 @@ async function handleRequest(request, response, entry) {
 
     if (request.method === "GET" && requestUrl.pathname === "/api/proa-tasks") {
             sendJson(response, 200, await callCoreTool(entry.session, "list_proa_tasks", {}));
+            return;
+        }
+
+        const filesGet = /^\/api\/task-files\/([^/]+)\/(scripts|resources)(\/file)?$/.exec(requestUrl.pathname);
+        const notesGet = /^\/api\/task-notes\/([^/]+)$/.exec(requestUrl.pathname);
+        if (request.method === "GET" && (filesGet || notesGet)) {
+            const folder = await taskFolderOf(entry.session, decodeURIComponent((filesGet ?? notesGet)[1]));
+            const path = requestUrl.searchParams.get("path") ?? "";
+            sendJson(response, 200, notesGet
+                ? taskFiles.listNotes(folder)
+                : filesGet[3] ? taskFiles.readFileText(folder, filesGet[2], path) : taskFiles.listFiles(folder, filesGet[2], path));
+            return;
+        }
+
+        const reposGet = /^\/api\/task-repos\/([^/]+)$/.exec(requestUrl.pathname);
+        if (request.method === "GET" && reposGet) {
+            const code = decodeURIComponent(reposGet[1]);
+            sendJson(response, 200, await taskGit.listRepos(await taskFolderOf(entry.session, code), code));
             return;
         }
 
@@ -687,6 +714,46 @@ async function handleRequest(request, response, entry) {
             return;
         }
 
+        const filesPost = /^\/api\/task-files\/([^/]+)\/(scripts|resources)\/(create|save|mkdir|rename|delete|open|open-default)$/.exec(requestUrl.pathname);
+        if (filesPost) {
+            const folder = await taskFolderOf(entry.session, decodeURIComponent(filesPost[1]));
+            const area = filesPost[2];
+            const path = String(body?.path ?? "");
+            const actions = {
+                create: () => taskFiles.writeFileText(folder, area, path, body?.content, true),
+                save: () => taskFiles.writeFileText(folder, area, path, body?.content, false),
+                mkdir: () => taskFiles.makeFolder(folder, area, path, body?.name),
+                rename: () => taskFiles.renameEntry(folder, area, path, body?.name),
+                delete: () => taskFiles.deleteEntry(folder, area, path),
+                open: () => taskFiles.openEntry(folder, area, path),
+                "open-default": () => taskFiles.openEntryDefault(folder, area, path),
+            };
+            sendJson(response, 200, actions[filesPost[3]]());
+            return;
+        }
+
+        const reposPost = /^\/api\/task-repos\/([^/]+)$/.exec(requestUrl.pathname);
+        if (reposPost) {
+            const code = decodeURIComponent(reposPost[1]);
+            const folder = await taskFolderOf(entry.session, code);
+            const name = String(body?.name ?? "");
+            const env = String(body?.env ?? "");
+            const result = {
+                prepare: () => taskGit.prepareBranch(folder, code, name),
+                promote: () => taskGit.promoteBranch(folder, code, name, env, body?.push === true),
+                "open-mr": () => taskGit.openMergeRequest(folder, code, name, env),
+            }[body?.action]?.() ?? taskGit.changeRepos(folder, code, body);
+            sendJson(response, 200, await result);
+            return;
+        }
+
+        const notesPost = /^\/api\/task-notes\/([^/]+)$/.exec(requestUrl.pathname);
+        if (notesPost) {
+            const folder = await taskFolderOf(entry.session, decodeURIComponent(notesPost[1]));
+            sendJson(response, 200, taskFiles.changeNotes(folder, body));
+            return;
+        }
+
         const transitionMatch = /^\/api\/proa-tasks\/([^/]+)\/(finalize|reopen)$/.exec(requestUrl.pathname);
         if (transitionMatch) {
             const result = await callCoreTool(entry.session, `${transitionMatch[2]}_proa_task`, {
@@ -733,6 +800,11 @@ async function handleRequest(request, response, entry) {
     } catch (error) {
         if (error instanceof HttpError) {
             sendJson(response, error.statusCode, { error: error.message });
+            return;
+        }
+
+        if (error instanceof FileError) {
+            sendJson(response, error.status, { error: error.message });
             return;
         }
 

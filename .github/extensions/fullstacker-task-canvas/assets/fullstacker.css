@@ -56,3 +56,17 @@
 .jira-link { color: #a78bfa; font-weight: 700; text-decoration: none; }
 .jira-link:hover { text-decoration: underline; }
 .kind-badge.kind-otro { color: var(--muted); }
+
+.grow { flex: 1; min-width: 0; }
+.task-tabs { margin: 0 0 8px; }
+.note-item.done .task-detail-description, .note-item.done strong { opacity: .55; text-decoration: line-through; }
+.note-item.important { border-color: #a78bfa; }
+.note-head { gap: 8px; }
+.file-row { padding: 4px 0; border-bottom: 1px solid var(--border-default, #30363d); }
+.file-editor { width: 100%; box-sizing: border-box; min-height: 320px; font-family: ui-monospace, Consolas, monospace; }
+
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;border:1px solid var(--border,#444);opacity:.9}
+.pill.ok{border-color:#3fb950;color:#3fb950}
+.pill.warn{border-color:#d29922;color:#d29922}
+pre.error{color:#f85149}
+pre.mono{white-space:pre-wrap;margin:0}

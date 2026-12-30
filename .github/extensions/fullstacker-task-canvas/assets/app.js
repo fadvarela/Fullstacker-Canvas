@@ -268,7 +268,251 @@ async function showTask(code, archiveHint = false) {
           ? sessions.map((s) => el("div", { class: "task-row-meta" },
             el("span", {}, s.name), el("span", { class: "mono" }, s.sessionId), el("span", {}, formatDate(s.createdAtUtc)),
             el("button", { class: "secondary", type: "button", onclick: () => guarded(() => openSession(task.code, s.sessionId)) }, "Abrir")))
-          : el("p", { class: "muted" }, "Aún no se abrió ninguna sesión."))));
+          : el("p", { class: "muted" }, "Aún no se abrió ninguna sesión."))),
+      taskTabs(task));
+}
+
+const confirmButton = (label, onconfirm, cls = "secondary") => {
+  const button = el("button", { class: cls, type: "button" }, label);
+  let armed = null;
+  button.addEventListener("click", () => {
+    if (armed) { clearTimeout(armed); armed = null; onconfirm(); return; }
+    button.textContent = "¿Seguro?";
+    armed = setTimeout(() => { armed = null; button.textContent = label; }, 3000);
+  });
+  return button;
+};
+
+function taskTabs(task) {
+  const code = task.code;
+  const tabs = [
+    ["notes", "📝 Subtareas y notas", () => notesPanel(code)],
+    ["scripts", "🗄 Scripts", () => filesPanel(code, "scripts", "Scripts de la tarea (SQL u otros). Se guardan en la carpeta Scripts.")],
+    ["resources", "📎 Recursos", () => filesPanel(code, "resources", "Documentos, capturas y archivos de apoyo. Se guardan en la carpeta Recursos.")],
+    ["repos", "🌿 Ramas", () => reposPanel(code)],
+  ];
+  const body = el("div", { class: "stack" });
+  const bar = el("div", { class: "nav-tabs task-tabs" });
+  const select = (id) => {
+    for (const button of bar.children) button.setAttribute("aria-pressed", String(button.dataset.tab === id));
+    guarded(async () => body.replaceChildren(await tabs.find(([key]) => key === id)[2]()));
+  };
+  for (const [id, label] of tabs) bar.append(el("button", { class: "secondary", type: "button", "data-tab": id, onclick: () => select(id) }, label));
+  queueMicrotask(() => select("notes"));
+  return el("div", { class: "card stack" }, bar, body);
+}
+
+async function notesPanel(code) {
+  const base = `/api/task-notes/${encodeURIComponent(code)}`;
+  let state = await api(base);
+  const root = el("div", { class: "stack" });
+  let editingId = null;
+
+  const send = (body) => guarded(async () => { state = await api(base, { method: "POST", body }); render(); });
+
+  const formFor = (item) => {
+    const isTask = (item?.type ?? "task") === "task";
+    const type = el("select", {}, el("option", { value: "task" }, "✅ Subtarea"), el("option", { value: "note" }, "📝 Nota"));
+    type.value = item?.type ?? "task";
+    if (item) type.disabled = true;
+    const title = el("input", { type: "text", maxlength: "200", placeholder: "Título (obligatorio en subtareas)", value: item?.title ?? "" });
+    const category = el("select", {}, state.categories.map((c) => el("option", { value: c }, c)));
+    category.value = item?.category ?? "General";
+    const content = el("textarea", { rows: "4", maxlength: "20000", placeholder: "Detalle…" });
+    content.value = item?.content ?? "";
+    const important = el("input", { type: "checkbox" });
+    important.checked = item?.isImportant === true;
+    const save = el("button", { class: "primary", type: "button" }, item ? "Guardar cambios" : "Agregar");
+    const cancel = el("button", { class: "secondary", type: "button" }, "Cancelar");
+    save.addEventListener("click", () => {
+      const common = { title: title.value, content: content.value, category: category.value, isImportant: important.checked };
+      editingId = null;
+      send(item ? { action: "update", id: item.id, ...common } : { action: "add", type: type.value, ...common });
+    });
+    cancel.addEventListener("click", () => { editingId = null; render(); });
+    return el("div", { class: "card stack note-form" },
+      el("div", { class: "row" }, type, category, el("label", { class: "row" }, important, "⭐ Importante")),
+      title, content, el("div", { class: "row" }, save, item || addOpen ? cancel : ""));
+  };
+
+  let addOpen = false;
+  const noteCard = (item) => {
+    if (editingId === item.id) return formFor(item);
+    const isTask = item.type === "task";
+    const check = isTask ? el("input", { type: "checkbox", title: "Completada" }) : "";
+    if (isTask) { check.checked = item.completed; check.addEventListener("change", () => send({ action: "update", id: item.id, completed: check.checked })); }
+    return el("div", { class: `card note-item${item.completed ? " done" : ""}${item.isImportant ? " important" : ""}` },
+      el("div", { class: "row note-head" },
+        check,
+        el("strong", { class: "grow" }, `${item.isImportant ? "⭐ " : ""}${isTask ? item.title : "Nota"}`),
+        el("span", { class: "muted" }, item.category),
+        el("button", { class: "secondary icon-button", type: "button", title: "Importante", onclick: () => send({ action: "update", id: item.id, isImportant: !item.isImportant }) }, item.isImportant ? "★" : "☆"),
+        el("button", { class: "secondary icon-button", type: "button", title: "Editar", onclick: () => { editingId = item.id; render(); } }, "✎"),
+        confirmButton("🗑", () => send({ action: "delete", id: item.id }), "secondary icon-button")),
+      item.content ? el("p", { class: "task-detail-description" }, item.content) : "",
+      el("p", { class: "muted" }, formatDate(item.createdAtUtc)));
+  };
+
+  const order = (a, b) => (a.type === "task" ? 0 : 1) - (b.type === "task" ? 0 : 1)
+    || Number(a.completed) - Number(b.completed)
+    || Number(b.isImportant) - Number(a.isImportant)
+    || b.createdAtUtc.localeCompare(a.createdAtUtc);
+
+  function render() {
+    const tasks = state.items.filter((i) => i.type === "task");
+    const done = tasks.filter((i) => i.completed).length;
+    root.replaceChildren(
+      el("div", { class: "row" },
+        el("span", { class: "muted grow" }, tasks.length ? `Subtareas: ${done}/${tasks.length} completadas · Notas: ${state.items.length - tasks.length}` : "Sin elementos todavía."),
+        el("button", { type: "button", onclick: () => { addOpen = !addOpen; render(); } }, addOpen ? "✕ Cerrar" : "➕ Agregar")),
+      addOpen ? formFor(null) : "",
+      ...[...state.items].sort(order).map(noteCard));
+  }
+  render();
+  return root;
+}
+
+async function reposPanel(code) {
+  const base = `/api/task-repos/${encodeURIComponent(code)}`;
+  let state = await api(base);
+  const root = el("div", { class: "stack" });
+  let lastLog = null;
+  let adding = false;
+
+  const send = (body, { reload = true } = {}) => guarded(async () => {
+    const result = await api(base, { method: "POST", body });
+    if (result.log) { lastLog = { name: body.name, ok: result.ok, log: result.log }; state = await api(base); }
+    else if (reload) state = result;
+    render();
+  });
+  const refresh = () => guarded(async () => { state = await api(base); render(); });
+
+  const flag = (text, cls = "") => el("span", { class: `pill ${cls}` }, text);
+  const branchLine = (label, b) => el("span", { class: "muted" },
+    `${label}: ${b.name} `, flag(b.local ? "local" : "–", b.local ? "ok" : ""), " ", flag(b.remote ? "remoto" : "–", b.remote ? "ok" : ""));
+
+  const repoCard = (repo) => {
+    if (!repo.available) {
+      return el("div", { class: "card stack" }, el("strong", {}, repo.name), el("p", { class: "muted" }, repo.error),
+        el("button", { class: "secondary", type: "button", onclick: () => send({ action: "unassign", name: repo.name }) }, "Quitar de la tarea"));
+    }
+    const blocked = repo.dirty > 0 || repo.merging;
+    const push = el("input", { type: "checkbox" });
+    const actions = el("div", { class: "row" },
+      confirmButton("Preparar rama", () => send({ action: "prepare", name: repo.name }), "primary"),
+      ["tst", "pre"].map((env) => confirmButton(`Promover a ${env.toUpperCase()}`, () => send({ action: "promote", name: repo.name, env, push: push.checked }))),
+      el("label", { class: "row" }, push, "Publicar rama intermedia y abrir MR"));
+    const mrs = el("div", { class: "row" }, ["tst", "pre"].filter((env) => repo.branches[env]?.remote).map((env) =>
+      el("button", { class: "secondary", type: "button", onclick: () => send({ action: "open-mr", name: repo.name, env }, { reload: false }) }, `Abrir MR ${env.toUpperCase()} en Chrome`)));
+    const log = lastLog?.name === repo.name
+      ? el("pre", { class: `mono ${lastLog.ok ? "" : "error"}` }, lastLog.log.join("\n")) : "";
+    return el("div", { class: "card stack" },
+      el("div", { class: "row note-head" }, el("strong", {}, repo.name), el("span", { class: "grow" }),
+        flag(`rama: ${repo.branch}`), repo.base ? flag(`base: ${repo.base}`) : "",
+        repo.dirty ? flag(`${repo.dirty} cambios sin confirmar`, "warn") : flag("limpio", "ok"),
+        repo.merging ? flag("merge en curso", "warn") : ""),
+      el("p", { class: "muted mono" }, repo.path),
+      repo.branches.dev ? el("div", { class: "stack" }, branchLine("Desarrollo", repo.branches.dev), branchLine("Testing", repo.branches.tst), branchLine("Preprod", repo.branches.pre)) : "",
+      blocked ? el("p", { class: "muted" }, "Dejá el repositorio limpio y sin merge pendiente para operar sobre las ramas.") : actions,
+      mrs, log,
+      el("div", { class: "row" },
+        el("button", { class: "secondary", type: "button", onclick: refresh }, "↻ Refrescar"),
+        confirmButton("Quitar de la tarea", () => send({ action: "unassign", name: repo.name }))));
+  };
+
+  const registerForm = () => {
+    const name = el("input", { type: "text", maxlength: "60", placeholder: "Nombre (ej. Prevenet)" });
+    const path = el("input", { type: "text", placeholder: "Ruta local del repositorio (ej. E:\\Sancor\\...\\Prevenet)" });
+    return el("div", { class: "card stack" }, name, path, el("div", { class: "row" },
+      el("button", { class: "primary", type: "button", onclick: () => { adding = false; send({ action: "register", name: name.value, path: path.value }); } }, "Registrar y asignar"),
+      el("button", { class: "secondary", type: "button", onclick: () => { adding = false; render(); } }, "Cancelar")));
+  };
+
+  function render() {
+    const free = state.registry.filter((r) => !state.assigned.some((a) => a.name === r.name));
+    const pick = el("select", {}, el("option", { value: "" }, "Asignar repositorio registrado…"), free.map((r) => el("option", { value: r.name }, r.name)));
+    pick.addEventListener("change", () => pick.value && send({ action: "assign", name: pick.value }));
+    root.replaceChildren(
+      el("p", { class: "muted" }, "Ramas por repositorio sin consumir IA: fetch, merge de la principal, rama TST/PRE y MR en Chrome. Los conflictos se dejan en curso para resolverlos a mano; nunca se hace commit, reset ni force-push."),
+      el("div", { class: "row" }, free.length ? pick : "", el("button", { class: "secondary", type: "button", onclick: () => { adding = true; render(); } }, "➕ Registrar repositorio")),
+      adding ? registerForm() : "",
+      state.assigned.length ? state.assigned.map(repoCard) : el("p", { class: "muted" }, "Esta tarea no tiene repositorios asignados."));
+  }
+  render();
+  return root;
+}
+
+async function filesPanel(code, area, hint) {
+  const base = `/api/task-files/${encodeURIComponent(code)}/${area}`;
+  const post = (action, body) => api(`${base}/${action}`, { method: "POST", body });
+  const root = el("div", { class: "stack" });
+  let path = "";
+  let editor = null;
+  let adding = null;
+
+  async function load() {
+    const listing = await api(`${base}?path=${encodeURIComponent(path)}`);
+    render(listing);
+  }
+  const run = (action) => guarded(async () => { await action(); await load(); });
+
+  function render(listing) {
+    if (editor) return renderEditor();
+    const parts = path ? path.split("/") : [];
+    const crumbs = el("div", { class: "row breadcrumb" },
+      el("a", { href: "#", class: "jira-link", onclick: (e) => { e.preventDefault(); path = ""; guarded(load); } }, listing.folder),
+      parts.map((part, index) => [" / ", el("a", { href: "#", class: "jira-link", onclick: (e) => { e.preventDefault(); path = parts.slice(0, index + 1).join("/"); guarded(load); } }, part)]));
+    const toolbar = el("div", { class: "row" },
+      el("button", { type: "button", onclick: () => { adding = "file"; render(listing); } }, "➕ Nuevo archivo"),
+      el("button", { class: "secondary", type: "button", onclick: () => { adding = "folder"; render(listing); } }, "📁 Nueva carpeta"),
+      el("button", { class: "secondary", type: "button", onclick: () => run(() => post("open", { path })) }, "Abrir en el Explorador"));
+    let addForm = "";
+    if (adding) {
+      const name = el("input", { type: "text", maxlength: "150", placeholder: adding === "file" ? "nombre.sql" : "nombre de la carpeta" });
+      const ok = el("button", { class: "primary", type: "button" }, "Crear");
+      ok.addEventListener("click", () => run(async () => {
+        const target = path ? `${path}/${name.value.trim()}` : name.value.trim();
+        const kind = adding;
+        adding = null;
+        if (kind === "folder") await post("mkdir", { path, name: name.value });
+        else { await post("create", { path: target, content: "" }); editor = { path: target, content: "", isNew: true }; }
+      }));
+      addForm = el("div", { class: "row" }, name, ok, el("button", { class: "secondary", type: "button", onclick: () => { adding = null; render(listing); } }, "Cancelar"));
+    }
+    const rows = listing.entries.map((entry) => {
+      const rename = () => {
+        const input = el("input", { type: "text", value: entry.name, maxlength: "150" });
+        const ok = el("button", { class: "primary", type: "button" }, "OK");
+        ok.addEventListener("click", () => run(() => post("rename", { path: entry.path, name: input.value })));
+        row.replaceChildren(input, ok, el("button", { class: "secondary", type: "button", onclick: () => guarded(load) }, "Cancelar"));
+      };
+      const label = entry.isDirectory
+        ? el("a", { href: "#", class: "jira-link grow", onclick: (e) => { e.preventDefault(); path = entry.path; guarded(load); } }, `📁 ${entry.name}`)
+        : el("a", { href: "#", class: "grow", onclick: (e) => { e.preventDefault(); guarded(async () => { const file = await api(`${base}/file?path=${encodeURIComponent(entry.path)}`); editor = file; render(listing); }); } }, `📄 ${entry.name}`);
+      const row = el("div", { class: "row file-row" },
+        label,
+        el("span", { class: "muted" }, entry.isDirectory ? "" : `${Math.max(1, Math.round(entry.size / 1024))} KB`),
+        entry.isDirectory ? "" : el("button", { class: "secondary icon-button", type: "button", title: "Abrir con la aplicación predeterminada", onclick: () => run(() => post("open-default", { path: entry.path })) }, "↗"),
+        el("button", { class: "secondary icon-button", type: "button", title: "Renombrar", onclick: rename }, "✎"),
+        confirmButton("🗑", () => run(() => post("delete", { path: entry.path })), "secondary icon-button"));
+      return row;
+    });
+    root.replaceChildren(el("p", { class: "muted" }, hint), crumbs, toolbar, addForm,
+      rows.length ? el("div", { class: "stack" }, rows) : el("p", { class: "muted" }, "Carpeta vacía."));
+  }
+
+  function renderEditor() {
+    const text = el("textarea", { class: "mono file-editor", rows: "20", spellcheck: "false" });
+    text.value = editor.content;
+    const save = el("button", { class: "primary", type: "button" }, "Guardar");
+    save.addEventListener("click", () => guarded(async () => { await post("save", { path: editor.path, content: text.value }); notify("Archivo guardado."); }));
+    const close = el("button", { class: "secondary", type: "button" }, "← Volver a la lista");
+    close.addEventListener("click", () => { editor = null; guarded(load); });
+    root.replaceChildren(el("div", { class: "row" }, el("strong", { class: "grow mono" }, editor.path), save, close), text);
+  }
+
+  await load();
+  return root;
 }
 
 let devTimer = null;
