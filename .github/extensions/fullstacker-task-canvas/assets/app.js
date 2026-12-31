@@ -544,40 +544,7 @@ function setWorkspaceLink(path) {
 async function showDev() {
   setTab("dev");
   const status = await api("/api/dev/status");
-  const message = el("input", { type: "text", maxlength: "200", placeholder: "feat: descripción del cambio" });
-  const ship = el("button", { class: "primary", type: "button" }, "Publicar");
   const refresh = el("button", { class: "secondary", type: "button", onclick: () => guarded(showDev) }, "Actualizar estado");
-  const output = el("pre", { class: "job-output mono" });
-  const jobState = el("p", { class: "muted" });
-  const jobCard = el("div", { class: "card stack" }, el("h3", {}, "Última publicación"), jobState, output);
-  jobCard.hidden = true;
-
-  const renderJob = (job) => {
-    if (!job) return;
-    jobCard.hidden = false;
-    jobState.textContent = job.running
-      ? `En curso: ${job.message}`
-      : `${job.exitCode === 0 ? "Terminó bien" : `Falló (código ${job.exitCode})`}: ${job.message}`;
-    output.textContent = job.output;
-    output.scrollTop = output.scrollHeight;
-    ship.disabled = job.running;
-  };
-
-  const poll = async () => {
-    const current = await api("/api/dev/status");
-    renderJob(current.job);
-    if (current.job?.running) devTimer = setTimeout(() => guarded(poll), 1500);
-    else if (current.job) notify(current.job.exitCode === 0
-      ? "Publicado. Recargando las extensiones automáticamente…"
-      : "La publicación falló; revisá la salida.", current.job.exitCode === 0 ? "ok" : "error");
-  };
-
-  ship.addEventListener("click", () => guarded(async () => {
-    if (!message.value.trim()) throw new Error("Escribí el mensaje de commit.");
-    ship.disabled = true;
-    renderJob(await api("/api/dev/ship", { method: "POST", body: { message: message.value } }));
-    devTimer = setTimeout(() => guarded(poll), 1500);
-  }));
 
   const repoSelect = el("select", {}, status.repos.map((r) => el("option", { value: r.name }, r.name)));
   repoSelect.value = status.repos.find((r) => r.name === "Fullstacker-Canvas")?.name ?? status.repos[0]?.name;
@@ -678,7 +645,7 @@ async function showDev() {
   folderTimer = setInterval(() => { reloadFolders().catch(() => {}); }, 4000);
 
   main.replaceChildren(
-    hero("Desarrollo", "Publicá los cambios de Fullstacker: tests, republicación del Core, commit y push de los repos."),
+    hero("Desarrollo", "Subsesiones de desarrollo, carpetas de trabajo y gestión del contexto de esta sesión."),
     el("div", { class: "card stack" },
       el("h3", {}, "Carpetas de trabajo"),
       el("p", {}, "General: ", folderLink(folders.root, folders.root)),
@@ -699,14 +666,7 @@ async function showDev() {
       counter,
       el("div", { class: "row" }, reset, compact),
       el("label", { class: "field" }, "Directivas permanentes (se reinyectan en cada limpieza o compactación)", directives),
-      el("div", { class: "row" }, saveDirectives)),
-    el("div", { class: "card stack" },
-      el("label", { class: "field" }, "Mensaje de commit", message),
-      el("div", { class: "row" }, ship),
-      status.scriptAvailable ? "" : el("p", { class: "muted" }, "No se encontró fs-ship.ps1.")),
-    jobCard);
-  renderJob(status.job);
-  if (status.job?.running) devTimer = setTimeout(() => guarded(poll), 1500);
+      el("div", { class: "row" }, saveDirectives)));
 }
 
 document.getElementById("brand-home").addEventListener("click", () => guarded(() => showHome("tasks")));
