@@ -12,6 +12,7 @@ import manifest from "./extension.json" with { type: "json" };
 import * as taskFiles from "./task-files.mjs";
 import { FileError } from "./task-files.mjs";
 import * as taskGit from "./task-git.mjs";
+import { getCopilotQuota } from "./copilot-quota.mjs";
 
 const extensionDirectory = dirname(fileURLToPath(import.meta.url));
 const assetDirectory = join(extensionDirectory, "assets");
@@ -645,6 +646,11 @@ async function handleRequest(request, response, entry) {
         if (request.method === "GET" && requestUrl.pathname === "/api/workspace") {
             const workspace = await callCoreTool(entry.session, "get_workspace", {});
             sendJson(response, 200, { ...workspace, sessionFolder: findSessionFolder(entry.session.sessionId), isDeveloper: isDeveloperUser() });
+            return;
+        }
+
+        if (request.method === "GET" && requestUrl.pathname === "/api/copilot-quota") {
+            sendJson(response, 200, await getCopilotQuota({ forceRefresh: requestUrl.searchParams.get("forceRefresh") === "true" }));
             return;
         }
 

@@ -724,6 +724,39 @@ const loadAbout = async () => {
 };
 aboutPanel.addEventListener("toggle", () => aboutPanel.open && guarded(loadAbout));
 
+function formatCount(value) {
+  return Number(value).toLocaleString("es-AR", { maximumFractionDigits: 0 });
+}
+
+async function refreshQuota(force = false) {
+  const button = document.getElementById("ai-usage-nav");
+  const value = document.getElementById("ai-usage-nav-value");
+  const label = document.getElementById("ai-usage-nav-label");
+  const progress = document.getElementById("ai-usage-nav-progress");
+  let result = null;
+  let error = "";
+  try {
+    result = await api(force ? "/api/copilot-quota?forceRefresh=true" : "/api/copilot-quota");
+  } catch (e) {
+    error = e.message;
+  }
+  const metric = result?.quota?.mainQuota;
+  const available = Boolean(metric?.available);
+  button.classList.toggle("nav-usage-available", available);
+  value.textContent = available
+    ? metric.unlimited ? "Uso ilimitado" : `${formatCount(metric.used)} / ${formatCount(metric.entitlement)} · ${metric.percentage.toLocaleString("es-AR", { maximumFractionDigits: 1 })}%`
+    : "Cuota no disponible";
+  label.textContent = result?.account || "Cuenta";
+  progress.style.width = available && !metric.unlimited ? `${metric.percentage}%` : "0%";
+  button.title = available
+    ? `${result.account} · ${result.quota.plan} · ${metric.unlimited ? "uso ilimitado" : `${formatCount(metric.used)} usados, ${formatCount(metric.remaining)} disponibles de ${formatCount(metric.entitlement)}`}. Clic para actualizar.`
+    : `Cuota de GitHub Copilot: ${error || "no disponible"}`;
+}
+
+document.getElementById("ai-usage-nav").addEventListener("click", () => refreshQuota(true));
+refreshQuota();
+setInterval(() => refreshQuota(), 5 * 60 * 1000);
+
 guarded(async () => {
   const info = await api("/api/workspace");
   workspaceRoot = info.sessionFolder || info.rootPath;
