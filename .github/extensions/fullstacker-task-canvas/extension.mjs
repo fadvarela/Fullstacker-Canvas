@@ -769,6 +769,11 @@ async function handleRequest(request, response, entry) {
             return;
         }
 
+        if (requestUrl.pathname === "/api/dev/reset") {
+            sendJson(response, 200, await requestContextReset(entry.session));
+            return;
+        }
+
         if (requestUrl.pathname === "/api/open-folder") {
             openFolder(body?.path);
             sendJson(response, 200, { opened: true });
@@ -977,7 +982,40 @@ const actionHandlers = {
     list_task_sessions: async (ctx) => invokeCoreAction(ctx, "list_task_sessions", ctx.input),
 };
 
+const evolutiveFileName = "CONTEXTO-EVOLUTIVO.md";
+
+const resetContextTool = {
+    name: "fs_reset_context",
+    description: "Fullstacker: guarda el resumen contextual evolutivo y limpia por completo el contexto de la conversación, reinyectando ese resumen. Usar solo cuando el canvas de Fullstacker lo pida.",
+    parameters: {
+        type: "object",
+        properties: {
+            summary: { type: "string", description: "Resumen evolutivo en markdown (máx. ~30 líneas): últimos 3 pedidos con estado y archivos tocados, decisiones vigentes que no estén en el ancla, pendientes y próximo paso." },
+        },
+        required: ["summary"],
+    },
+    skipPermission: true,
+    isTerminal: true,
+    handler: async (args) => {
+        const summary = String(args?.summary ?? "").trim();
+        if (!summary) throw new Error("summary es obligatorio.");
+        const anchorFile = ensureDesignAnchor();
+        const evolutiveFile = join(dirname(anchorFile), evolutiveFileName);
+        writeFileSync(evolutiveFile, `${summary}\r\n`, "utf8");
+        const anchor = readFileSync(anchorFile, "utf8");
+        const prompt = [
+            "Contexto reiniciado por Fullstacker. Retomá desde acá sin pedir que te repitan lo anterior.",
+            "## Diseño general (ancla)", anchor,
+            "## Resumen evolutivo", summary,
+            `Archivos de referencia: ${anchorFile} y ${evolutiveFile}. Respondé solo "Contexto restaurado." y esperá instrucciones.`,
+        ].join("\n\n");
+        await joinedSession.rpc.history.clearContext({ prompt });
+        return "Contexto limpiado y resumen reinyectado.";
+    },
+};
+
 const joinedSession = await joinSession({
+    tools: { definitions: [resetContextTool] },
     canvases: {
         definitions: [
             createCanvas({
@@ -1091,10 +1129,34 @@ async function compactContext(session) {
     }
 }
 
+let resetPending = false;
+
+async function requestContextReset(session) {
+    if (resetPending) return { skipped: true };
+    resetPending = true;
+    idleTurns = 0;
+    await session.send({
+        prompt: [
+            "[Fullstacker] Mantenimiento de contexto. Sin hacer nada más, llamá ahora a la herramienta fs_reset_context con un `summary` en markdown (máx. ~30 líneas) que contenga:",
+            "1) los últimos 3 pedidos del usuario con su estado y archivos tocados; 2) decisiones vigentes que no estén en el ancla de diseño (DISENO-GENERAL.md; no repitas su contenido); 3) pendientes y próximo paso.",
+            "Incorporá lo que ya figure en CONTEXTO-EVOLUTIVO.md si existe, descartando lo obsoleto. No agregues otro texto.",
+        ].join("\n"),
+    });
+    return { requested: true };
+}
+
 joinedSession.on("session.idle", () => {
+    if (resetPending) {
+        resetPending = false;
+        idleTurns = 0;
+        return;
+    }
     if (compacting || !isAutoCompactEnabled(joinedSession.sessionId)) return;
     if (++idleTurns < compactEveryTurns) return;
-    compactContext(joinedSession).catch((error) => joinedSession.log(`Fullstacker: no se pudo compactar: ${error.message}`, { level: "warning" }));
+    requestContextReset(joinedSession).catch((error) => {
+        resetPending = false;
+        joinedSession.log(`Fullstacker: no se pudo limpiar el contexto: ${error.message}`, { level: "warning" });
+    });
 });
 
 function taskCodeFromFolder(folder, workspaceRoot) {

@@ -587,7 +587,7 @@ async function showDev() {
   const auto = el("input", { type: "checkbox" });
   auto.addEventListener("change", () => guarded(async () => {
     await api("/api/dev/autocompact", { method: "POST", body: { enabled: auto.checked } });
-    notify(auto.checked ? "Compactación automática activada (cada 3 turnos)." : "Compactación automática desactivada.");
+    notify(auto.checked ? "Limpieza automática con reinyección activada (cada 3 turnos)." : "Limpieza automática desactivada.");
   }));
   api("/api/dev/folders").then((r) => { auto.checked = r.autoCompact; }).catch(() => {});
   const showCompactModal = () => {
@@ -606,6 +606,21 @@ async function showDev() {
     confirm.focus();
   };
   const compact = el("button", { class: "secondary", type: "button", onclick: showCompactModal }, "Compactar contexto ahora");
+  const showResetModal = () => {
+    const close = () => overlay.remove();
+    const confirm = el("button", { class: "primary", type: "button", onclick: () => { close(); guarded(async () => {
+      await api("/api/dev/reset", { method: "POST", body: {} });
+      notify("Se pidió al agente armar el resumen; el contexto se limpiará y se reinyectará.", "ok");
+    }); } }, "Limpiar y reinyectar");
+    const overlay = el("div", { class: "modal-overlay", role: "dialog", "aria-modal": "true" },
+      el("div", { class: "modal card stack" },
+        el("h3", {}, "¿Limpiar el contexto por completo?"),
+        el("p", { class: "muted" }, "El agente arma un resumen evolutivo (últimos 3 pedidos, decisiones y pendientes), se borra todo el contexto de la conversación y se reinyecta ese resumen junto con el diseño general. No se puede deshacer."),
+        el("div", { class: "row" }, el("button", { class: "secondary", type: "button", onclick: close }, "Cancelar"), confirm)));
+    document.body.append(overlay);
+    confirm.focus();
+  };
+  const reset = el("button", { class: "secondary", type: "button", onclick: showResetModal }, "Limpiar y reinyectar contexto");
 
   const folders = status.folders;
   const folderLink = (path, text) => el("a", { href: "#", class: "mono folder-link", title: "Abrir en el Explorador", onclick: (e) => { e.preventDefault(); guarded(() => openFolder(path)); } }, text);
@@ -657,8 +672,8 @@ async function showDev() {
         }) }, "Nueva subsesión de desarrollo"),
         refresh),
       el("div", { class: "row" },
-        el("label", {}, auto, " Compactar automáticamente cada 3 turnos (conserva los últimos 3 pedidos y el diseño general)"),
-        compact)),
+        el("label", {}, auto, " Limpiar y reinyectar automáticamente cada 3 turnos (resumen evolutivo + diseño general)"),
+        el("div", { class: "row" }, reset, compact))),
     el("div", { class: "card stack" },
       el("label", { class: "field" }, "Mensaje de commit", message),
       el("div", { class: "row" }, ship),
