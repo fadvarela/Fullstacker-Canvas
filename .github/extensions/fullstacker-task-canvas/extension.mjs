@@ -564,7 +564,18 @@ function startShip(message) {
     child.stdout.on("data", append);
     child.stderr.on("data", append);
     child.on("error", (error) => { append(error.message); job.running = false; job.exitCode = -1; });
-    child.on("close", (code) => { job.running = false; job.exitCode = code ?? -1; });
+    child.on("close", (code) => {
+        job.running = false;
+        job.exitCode = code ?? -1;
+        if (job.exitCode === 0) {
+            append("\nRecargando extensiones de Copilot App…\n");
+            setTimeout(() => {
+                joinedSession.rpc.extensions.reload().catch((error) => {
+                    joinedSession.log(`Fullstacker: no se pudieron recargar las extensiones: ${error.message}`, { level: "warning" });
+                });
+            }, 2500);
+        }
+    });
     shipJob = job;
 }
 

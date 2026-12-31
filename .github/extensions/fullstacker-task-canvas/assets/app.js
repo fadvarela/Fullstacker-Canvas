@@ -568,7 +568,7 @@ async function showDev() {
     renderJob(current.job);
     if (current.job?.running) devTimer = setTimeout(() => guarded(poll), 1500);
     else if (current.job) notify(current.job.exitCode === 0
-      ? "Publicado. Recargá las extensiones para aplicar los cambios."
+      ? "Publicado. Recargando las extensiones automáticamente…"
       : "La publicación falló; revisá la salida.", current.job.exitCode === 0 ? "ok" : "error");
   };
 
