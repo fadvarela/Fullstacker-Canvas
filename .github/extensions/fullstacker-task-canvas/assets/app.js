@@ -590,11 +590,22 @@ async function showDev() {
     notify(auto.checked ? "Compactación automática activada (cada 3 turnos)." : "Compactación automática desactivada.");
   }));
   api("/api/dev/folders").then((r) => { auto.checked = r.autoCompact; }).catch(() => {});
-  const compact = el("button", { class: "secondary", type: "button", onclick: () => guarded(async () => {
-    notify("Compactando el contexto de esta sesión…");
-    await api("/api/dev/compact", { method: "POST", body: {} });
-    notify("Contexto compactado.", "ok");
-  }) }, "Compactar contexto ahora");
+  const showCompactModal = () => {
+    const close = () => overlay.remove();
+    const confirm = el("button", { class: "primary", type: "button", onclick: () => { close(); guarded(async () => {
+      notify("Compactando el contexto de esta sesión…");
+      await api("/api/dev/compact", { method: "POST", body: {} });
+      notify("Contexto compactado.", "ok");
+    }); } }, "Compactar");
+    const overlay = el("div", { class: "modal-overlay", role: "dialog", "aria-modal": "true" },
+      el("div", { class: "modal card stack" },
+        el("h3", {}, "¿Compactar el contexto?"),
+        el("p", { class: "muted" }, "Se resumirá la conversación de esta sesión: se conservan los últimos pedidos y el diseño general, y se descarta el resto del historial. No se puede deshacer."),
+        el("div", { class: "row" }, el("button", { class: "secondary", type: "button", onclick: close }, "Cancelar"), confirm)));
+    document.body.append(overlay);
+    confirm.focus();
+  };
+  const compact = el("button", { class: "secondary", type: "button", onclick: showCompactModal }, "Compactar contexto ahora");
 
   const folders = status.folders;
   const folderLink = (path, text) => el("a", { href: "#", class: "mono folder-link", title: "Abrir en el Explorador", onclick: (e) => { e.preventDefault(); guarded(() => openFolder(path)); } }, text);

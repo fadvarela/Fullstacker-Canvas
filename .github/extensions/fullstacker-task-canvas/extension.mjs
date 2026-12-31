@@ -534,7 +534,11 @@ function openFolder(path) {
     if (!inside || !existsSync(target)) {
         throw new HttpError(400, "La carpeta no existe o está fuera del Workspace.");
     }
-    spawn("explorer.exe", [target], { windowsHide: true, stdio: "ignore", detached: true }).unref();
+    const child = spawn("powershell.exe", ["-NoProfile", "-WindowStyle", "Hidden", "-Command", "Start-Process -FilePath explorer.exe -ArgumentList ('\"' + $env:FS_OPEN_PATH + '\"')"], {
+        windowsHide: true, stdio: "ignore", detached: true, env: { ...process.env, FS_OPEN_PATH: target },
+    });
+    child.on("error", () => {});
+    child.unref();
 }
 function describeShipJob() {
     return shipJob && { running: shipJob.running, exitCode: shipJob.exitCode, message: shipJob.message, startedAtUtc: shipJob.startedAtUtc, output: shipJob.output };
