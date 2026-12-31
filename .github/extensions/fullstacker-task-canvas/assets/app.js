@@ -564,7 +564,6 @@ async function showDev() {
 
   const repoSelect = el("select", {}, status.repos.map((r) => el("option", { value: r.name }, r.name)));
   repoSelect.value = status.repos.find((r) => r.name === "Fullstacker-Canvas")?.name ?? status.repos[0]?.name;
-  const devSessions = status.devSessions ?? [];
 
   main.replaceChildren(
     hero("Desarrollo", "Publicá los cambios de Fullstacker: tests, republicación del Core, commit y push de los repos."),
@@ -574,23 +573,9 @@ async function showDev() {
         repoSelect,
         el("button", { type: "button", onclick: () => guarded(async () => {
           await api("/api/dev/launch-session", { method: "POST", body: { repo: repoSelect.value } });
-          notify("Subsesión de desarrollo creada y abierta en Copilot App.");
-          await showDev();
+          notify("Pedido enviado a esta sesión: el agente va a crear la subsesión hija.");
         }) }, "Nueva subsesión de desarrollo"),
-        refresh),
-      devSessions.length
-        ? el("div", { class: "stack" }, devSessions.map((s) => el("div", { class: "row" },
-          el("span", { class: "grow" }, `${s.name} · ${formatDate(s.createdAtUtc)}`),
-          el("button", { class: "secondary", type: "button", onclick: () => guarded(() => api("/api/dev/open-session", { method: "POST", body: { sessionId: s.sessionId } })) }, "Abrir"))))
-        : el("p", { class: "muted" }, "Sin subsesiones de desarrollo todavía.")),
-    ...status.repos.map((repo) => el("div", { class: "card" },
-      el("h3", {}, repo.name),
-      !repo.available
-        ? el("p", { class: "muted" }, repo.error ?? "Repositorio no disponible.")
-        : [el("p", { class: "muted mono" }, repo.branch),
-          repo.changes.length
-            ? el("ul", { class: "change-list mono" }, repo.changes.map((line) => el("li", {}, line)))
-            : el("p", { class: "muted" }, "Sin cambios pendientes.")])),
+        refresh)),
     el("div", { class: "card stack" },
       el("label", { class: "field" }, "Mensaje de commit", message),
       el("div", { class: "row" }, ship),
