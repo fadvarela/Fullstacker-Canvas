@@ -468,15 +468,17 @@ async function getDevStatus() {
     return { repos, scriptAvailable: existsSync(shipScript), job: describeShipJob() };
 }
 
-async function requestDevSubsession(session, repoName) {
+async function requestDevSubsession(session, repoName, purpose = "") {
     const repo = devRepos.find((r) => r.name === repoName);
     if (!repo || !existsSync(repo.path)) {
         throw new HttpError(400, "Repositorio de desarrollo no válido.");
     }
+    const label = String(purpose ?? "").replace(/[\r\n"]+/g, " ").trim().slice(0, 40);
+    const sessionName = `Dev ${repo.name.replace(/^Fullstacker-/, "")}${label ? `: ${label}` : ""}`;
     const prompt = [
         `Creá una subsesión de desarrollo hija de ESTA sesión para el repositorio ${repo.name} (${repo.path}).`,
         "Usá list_repositories para encontrar el proyecto de esa ruta; si no está registrado, registralo con add_repository (path).",
-        "Después usá create_session con ese project_id, workspace_type \"worktree\", name \"Dev " + repo.name.replace(/^Fullstacker-/, "") + "\", coordinate_with_creator true y un kickoff.prompt breve que diga que es una sesión de desarrollo de Fullstacker sobre ese repo y que espere instrucciones.",
+        "Después usá create_session con ese project_id, workspace_type \"worktree\", name \"" + sessionName + "\", coordinate_with_creator true y un kickoff.prompt breve que diga que es una sesión de desarrollo de Fullstacker sobre ese repo y que espere instrucciones.",
         "No hagas commits, push ni otros cambios. Al terminar, informá en una línea el nombre de la sesión creada.",
     ].join("\n");
     await session.send({ prompt });
@@ -690,7 +692,7 @@ async function handleRequest(request, response, entry) {
 
         const sessionMatch = /^\/api\/proa-tasks\/([^/]+)\/(launch-session|open-session)$/.exec(requestUrl.pathname);
         if (requestUrl.pathname === "/api/dev/launch-session") {
-            sendJson(response, 202, await requestDevSubsession(entry.session, String(body?.repo ?? "")));
+            sendJson(response, 202, await requestDevSubsession(entry.session, String(body?.repo ?? ""), body?.purpose));
             return;
         }
 

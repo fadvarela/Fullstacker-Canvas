@@ -565,14 +565,17 @@ async function showDev() {
   const repoSelect = el("select", {}, status.repos.map((r) => el("option", { value: r.name }, r.name)));
   repoSelect.value = status.repos.find((r) => r.name === "Fullstacker-Canvas")?.name ?? status.repos[0]?.name;
 
+  const purpose = el("input", { type: "text", maxlength: "40", placeholder: "Para qué es (opcional)" });
+
   main.replaceChildren(
     hero("Desarrollo", "Publicá los cambios de Fullstacker: tests, republicación del Core, commit y push de los repos."),
     el("div", { class: "card actions-panel stack" },
       el("h3", {}, "Acciones"),
       el("div", { class: "row" },
         repoSelect,
+        purpose,
         el("button", { type: "button", onclick: () => guarded(async () => {
-          await api("/api/dev/launch-session", { method: "POST", body: { repo: repoSelect.value } });
+          await api("/api/dev/launch-session", { method: "POST", body: { repo: repoSelect.value, purpose: purpose.value } });
           notify("Pedido enviado a esta sesión: el agente va a crear la subsesión hija.");
         }) }, "Nueva subsesión de desarrollo"),
         refresh)),
