@@ -1050,15 +1050,38 @@ function setAutoCompact(sessionId, enabled) {
     writeFileSync(autoCompactFile, JSON.stringify({ sessions: [...sessions] }, null, 2));
 }
 
+function ensureDesignAnchor() {
+    const folder = ensureDevFolder();
+    const file = join(folder, "DISENO-GENERAL.md");
+    if (!existsSync(file)) {
+        writeFileSync(file, [
+            "# Fullstacker: diseño general (ancla de contexto)",
+            "",
+            "- Repos: Fullstacker-Agent-Core (MCP .NET 10, fs-ship.ps1), Fullstacker-Agent-Gss (MCP DB), Fullstacker-Canvas (extensión de Copilot App). Todo propio, sin Arty Developer.",
+            "- Publicar: `.\\fs-ship.ps1 -Message \"...\" -SkipTests` desde Fullstacker-Agent-Core; luego extensions_reload.",
+            "- Workspace: `En curso\\<CÓDIGO>`; desarrollo en `En curso\\DEV-Fullstacker` con una subcarpeta por subsesión (`session.json` la vincula).",
+            "- Subsesiones: agente art-fullstack-agent, modelo gpt-6-luna medium, modo interactive.",
+            "- Validar con `node --check` antes de publicar. Archivos con CRLF: usar edit.",
+            "- Estética del canvas: la ya definida (logo, estilos de fullstacker.css); mantener coherencia.",
+            "",
+            "## Decisiones vigentes",
+            "",
+        ].join("\r\n"), "utf8");
+    }
+    return file;
+}
+
 async function compactContext(session) {
     if (compacting) return { skipped: true };
     compacting = true;
     try {
+        const anchor = ensureDesignAnchor();
         const result = await session.rpc.history.compact({
             trigger: "manual",
             customInstructions: [
-                "Conservá con detalle: (1) los últimos 3 pedidos del usuario y su estado; (2) el diseño general y las convenciones de Fullstacker (canvas, MCP Core, GSS, publicación con fs-ship, carpetas de trabajo en el Workspace); (3) decisiones vigentes y pendientes.",
-                "Resumí en pocas líneas todo lo anterior: no conserves salidas de herramientas, logs ni exploraciones descartadas.",
+                `Ancla de diseño: el archivo "${anchor}" contiene el lineamiento general de Fullstacker. Al resumir, indicá que debe leerse con la herramienta de lectura al retomar y NO copies su contenido.`,
+                "Conservá solo: (1) los últimos 3 pedidos del usuario con su estado y archivos tocados; (2) decisiones vigentes que NO estén en el ancla; (3) pendientes. Si una decisión nueva cambia el diseño general, agregala al ancla (una línea) antes de resumir.",
+                "Todo lo anterior a los últimos 3 pedidos: omitilo. Sin salidas de herramientas, logs, diffs, exploraciones ni intentos descartados. Resumen total máximo ~25 líneas.",
             ].join("\n"),
         });
         idleTurns = 0;
