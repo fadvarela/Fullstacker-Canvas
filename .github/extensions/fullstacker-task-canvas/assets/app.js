@@ -584,6 +584,18 @@ async function showDev() {
 
   const purpose = el("input", { type: "text", maxlength: "40", placeholder: "Para qué es (opcional)" });
 
+  const auto = el("input", { type: "checkbox" });
+  auto.addEventListener("change", () => guarded(async () => {
+    await api("/api/dev/autocompact", { method: "POST", body: { enabled: auto.checked } });
+    notify(auto.checked ? "Compactación automática activada (cada 3 turnos)." : "Compactación automática desactivada.");
+  }));
+  api("/api/dev/folders").then((r) => { auto.checked = r.autoCompact; }).catch(() => {});
+  const compact = el("button", { class: "secondary", type: "button", onclick: () => guarded(async () => {
+    notify("Compactando el contexto de esta sesión…");
+    await api("/api/dev/compact", { method: "POST", body: {} });
+    notify("Contexto compactado.", "ok");
+  }) }, "Compactar contexto ahora");
+
   const folders = status.folders;
   const folderLink = (path, text) => el("a", { href: "#", class: "mono folder-link", title: "Abrir en el Explorador", onclick: (e) => { e.preventDefault(); guarded(() => openFolder(path)); } }, text);
   setWorkspaceLink(hasSessionFolder ? workspaceRoot : folders.root);
@@ -632,7 +644,10 @@ async function showDev() {
           await api("/api/dev/launch-session", { method: "POST", body: { repo: repoSelect.value, purpose: purpose.value } });
           notify("Pedido enviado a esta sesión: el agente va a crear la subsesión hija.");
         }) }, "Nueva subsesión de desarrollo"),
-        refresh)),
+        refresh),
+      el("div", { class: "row" },
+        el("label", {}, auto, " Compactar automáticamente cada 3 turnos (conserva los últimos 3 pedidos y el diseño general)"),
+        compact)),
     el("div", { class: "card stack" },
       el("label", { class: "field" }, "Mensaje de commit", message),
       el("div", { class: "row" }, ship),

@@ -635,7 +635,7 @@ async function handleRequest(request, response, entry) {
         }
 
         if (request.method === "GET" && requestUrl.pathname === "/api/dev/folders") {
-            sendJson(response, 200, getDevFolders());
+            sendJson(response, 200, { ...getDevFolders(), autoCompact: isAutoCompactEnabled(entry.session.sessionId) });
             return;
         }
 
@@ -751,6 +751,17 @@ async function handleRequest(request, response, entry) {
         const sessionMatch = /^\/api\/proa-tasks\/([^/]+)\/(launch-session|open-session)$/.exec(requestUrl.pathname);
         if (requestUrl.pathname === "/api/dev/launch-session") {
             sendJson(response, 202, await requestDevSubsession(entry.session, String(body?.repo ?? ""), body?.purpose));
+            return;
+        }
+
+        if (requestUrl.pathname === "/api/dev/autocompact") {
+            setAutoCompact(entry.session.sessionId, Boolean(body?.enabled));
+            sendJson(response, 200, { enabled: isAutoCompactEnabled(entry.session.sessionId) });
+            return;
+        }
+
+        if (requestUrl.pathname === "/api/dev/compact") {
+            sendJson(response, 200, await compactContext(entry.session));
             return;
         }
 
@@ -1011,6 +1022,53 @@ const joinedSession = await joinSession({
     },
 });
 
+
+const autoCompactFile = join(dirname(fileURLToPath(import.meta.url)), "autocompact.json");
+const compactEveryTurns = 3;
+let idleTurns = 0;
+let compacting = false;
+
+function readAutoCompactSessions() {
+    try {
+        return JSON.parse(readFileSync(autoCompactFile, "utf8")).sessions ?? [];
+    } catch {
+        return [];
+    }
+}
+
+function isAutoCompactEnabled(sessionId) {
+    return readAutoCompactSessions().includes(sessionId) || Boolean(findSessionFolder(sessionId));
+}
+
+function setAutoCompact(sessionId, enabled) {
+    const sessions = new Set(readAutoCompactSessions());
+    if (enabled) sessions.add(sessionId); else sessions.delete(sessionId);
+    writeFileSync(autoCompactFile, JSON.stringify({ sessions: [...sessions] }, null, 2));
+}
+
+async function compactContext(session) {
+    if (compacting) return { skipped: true };
+    compacting = true;
+    try {
+        const result = await session.rpc.history.compact({
+            trigger: "manual",
+            customInstructions: [
+                "Conservá con detalle: (1) los últimos 3 pedidos del usuario y su estado; (2) el diseño general y las convenciones de Fullstacker (canvas, MCP Core, GSS, publicación con fs-ship, carpetas de trabajo en el Workspace); (3) decisiones vigentes y pendientes.",
+                "Resumí en pocas líneas todo lo anterior: no conserves salidas de herramientas, logs ni exploraciones descartadas.",
+            ].join("\n"),
+        });
+        idleTurns = 0;
+        return result;
+    } finally {
+        compacting = false;
+    }
+}
+
+joinedSession.on("session.idle", () => {
+    if (compacting || !isAutoCompactEnabled(joinedSession.sessionId)) return;
+    if (++idleTurns < compactEveryTurns) return;
+    compactContext(joinedSession).catch((error) => joinedSession.log(`Fullstacker: no se pudo compactar: ${error.message}`, { level: "warning" }));
+});
 
 function taskCodeFromFolder(folder, workspaceRoot) {
     for (const state of ["En curso", "Finalizado"]) {
