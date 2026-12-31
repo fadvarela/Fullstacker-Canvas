@@ -249,18 +249,17 @@ function taskRow(task) {
 async function showTask(code, archiveHint = false) {
   const { task, sessions, parentSessionId } = await api(`/api/proa-tasks/${encodeURIComponent(code)}`);
   main.replaceChildren(
-    lockedTask
-      ? (parentSessionId ? el("button", { class: "secondary", type: "button", onclick: () => guarded(async () => { await api("/api/open-parent", { method: "POST", body: { code: task.code } }); }) }, "← Volver") : "")
-      : el("button", { class: "secondary", type: "button", onclick: () => guarded(() => showHome(task.state === "Finalizado" ? "done" : "tasks")) }, "← Volver"),
-    el("div", { class: "card actions-panel" },
-      el("h3", {}, "Acciones"),
-      el("div", { class: "row" },
-        el("button", { type: "button", onclick: () => guarded(() => changeState(task.code, task.state === "Finalizado" ? "reopen" : "finalize")) },
-          task.state === "Finalizado" ? "Reabrir tarea" : "Finalizar tarea"),
-        el("button", { type: "button", onclick: () => guarded(() => launchSession(task.code)) }, "Nueva subsesión"),
+    el("div", { class: "toolbar" },
+      lockedTask
+        ? (parentSessionId ? el("button", { class: "ghost", type: "button", onclick: () => guarded(async () => { await api("/api/open-parent", { method: "POST", body: { code: task.code } }); }) }, "← Volver") : el("span"))
+        : el("button", { class: "ghost", type: "button", onclick: () => guarded(() => showHome(task.state === "Finalizado" ? "done" : "tasks")) }, "← Volver"),
+      el("div", { class: "toolbar-actions" },
         jiraKeyPattern.test(task.code)
           ? el("button", { class: "secondary", type: "button", onclick: () => openJira(task.code) }, "↗ Abrir en Jira")
-          : "")),
+          : "",
+        el("button", { class: "secondary", type: "button", onclick: () => guarded(() => launchSession(task.code)) }, "Nueva subsesión"),
+        el("button", { class: "primary", type: "button", onclick: () => guarded(() => changeState(task.code, task.state === "Finalizado" ? "reopen" : "finalize")) },
+          task.state === "Finalizado" ? "Reabrir tarea" : "Finalizar tarea"))),
     el("div", { class: "stack" },
       el("div", { class: "card" },
         el("h2", { class: "task-detail-title" }, jiraLink(task.code), ` — ${task.title}`),
@@ -372,7 +371,7 @@ async function notesPanel(code) {
     root.replaceChildren(
       el("div", { class: "row" },
         el("span", { class: "muted grow" }, tasks.length ? `Subtareas: ${done}/${tasks.length} completadas · Notas: ${state.items.length - tasks.length}` : "Sin elementos todavía."),
-        el("button", { type: "button", onclick: () => { addOpen = !addOpen; render(); } }, addOpen ? "✕ Cerrar" : "➕ Agregar")),
+        el("button", { class: "primary", type: "button", onclick: () => { addOpen = !addOpen; render(); } }, addOpen ? "✕ Cerrar" : "➕ Agregar")),
       addOpen ? formFor(null) : "",
       ...[...state.items].sort(order).map(noteCard));
   }
@@ -471,7 +470,7 @@ async function filesPanel(code, area, hint) {
       el("a", { href: "#", class: "jira-link", onclick: (e) => { e.preventDefault(); path = ""; guarded(load); } }, listing.folder),
       parts.map((part, index) => [" / ", el("a", { href: "#", class: "jira-link", onclick: (e) => { e.preventDefault(); path = parts.slice(0, index + 1).join("/"); guarded(load); } }, part)]));
     const toolbar = el("div", { class: "row" },
-      el("button", { type: "button", onclick: () => { adding = "file"; render(listing); } }, "➕ Nuevo archivo"),
+      el("button", { class: "primary", type: "button", onclick: () => { adding = "file"; render(listing); } }, "➕ Nuevo archivo"),
       el("button", { class: "secondary", type: "button", onclick: () => { adding = "folder"; render(listing); } }, "📁 Nueva carpeta"),
       el("button", { class: "secondary", type: "button", onclick: () => run(() => post("open", { path })) }, "Abrir en el Explorador"));
     let addForm = "";
@@ -579,7 +578,6 @@ function setWorkspaceLink(path) {
 async function showDev() {
   setTab("dev");
   const status = await api("/api/dev/status");
-  const refresh = el("button", { class: "secondary", type: "button", onclick: () => guarded(showDev) }, "Actualizar estado");
 
   const repoSelect = el("select", {}, status.repos.map((r) => el("option", { value: r.name }, r.name)));
   repoSelect.value = status.repos.find((r) => r.name === "Fullstacker-Canvas")?.name ?? status.repos[0]?.name;
@@ -682,19 +680,19 @@ async function showDev() {
   main.replaceChildren(
     hero("Desarrollo", "Subsesiones de desarrollo, carpetas de trabajo y gestión del contexto de esta sesión."),
     el("div", { class: "card stack" },
+      el("h3", {}, "Nueva subsesión de desarrollo"),
+      el("div", { class: "toolbar" },
+        el("div", { class: "toolbar-actions" }, repoSelect, purpose),
+        el("div", { class: "toolbar-actions" },
+          el("button", { class: "primary", type: "button", onclick: () => guarded(async () => {
+            await api("/api/dev/launch-session", { method: "POST", body: { repo: repoSelect.value, purpose: purpose.value } });
+            notify("Pedido enviado a esta sesión: el agente va a crear la subsesión hija.");
+          }) }, "Crear subsesión"),
+          el("button", { class: "ghost", type: "button", onclick: () => guarded(showDev) }, "Actualizar")))),
+    el("div", { class: "card stack" },
       el("h3", {}, "Carpetas de trabajo"),
       el("p", {}, "General: ", folderLink(folders.root, folders.root)),
       filter, folderList, pager),
-    el("div", { class: "card actions-panel stack" },
-      el("h3", {}, "Acciones"),
-      el("div", { class: "row" },
-        repoSelect,
-        purpose,
-        el("button", { type: "button", onclick: () => guarded(async () => {
-          await api("/api/dev/launch-session", { method: "POST", body: { repo: repoSelect.value, purpose: purpose.value } });
-          notify("Pedido enviado a esta sesión: el agente va a crear la subsesión hija.");
-        }) }, "Nueva subsesión de desarrollo"),
-        refresh)),
     el("div", { class: "card stack" },
       el("h3", {}, "Gestión de contexto"),
       el("label", {}, auto, " Limpiar y reinyectar automáticamente cada ", everyMessages, " mensajes (resumen evolutivo + diseño general)"),

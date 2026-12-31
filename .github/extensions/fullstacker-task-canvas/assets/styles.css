@@ -65,6 +65,15 @@ button.primary:hover:not(:disabled) { background: var(--primary-hover); box-shad
 button.danger { border-color: color-mix(in srgb, var(--danger) 65%, var(--border)); color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, var(--card)); }
 button.secondary { color: var(--fg); background: color-mix(in srgb, var(--surface-secondary) 82%, var(--card)); border-color: var(--border); }
 button.secondary:hover:not(:disabled) { border-color: var(--accent-purple); color: var(--fg); }
+:where(button) { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; font-size: 13px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+button:not(.nav-tab):not(.subtab):not(.home-module):not(.nav-usage):not(.brand-home):not([role="tab"]) { padding: 6px 14px; }
+button.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+button.ghost:hover:not(:disabled) { background: var(--surface-secondary); border-color: transparent; color: var(--fg); }
+button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 18%, var(--card)); border-color: var(--danger); }
+button.sm { min-height: 28px; padding: 3px 10px; font-size: 12px; }
+button.icon-button { justify-content: center; min-width: 34px; padding: 6px 8px; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.toolbar-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 :focus-visible { outline: 2px solid var(--accent-violet); outline-offset: 3px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-violet) 14%, transparent); }
 textarea { width: 100%; min-height: 120px; font-family: ui-monospace, Consolas, monospace; }
 input[type=text], input:not([type]), select { min-width: 200px; }
