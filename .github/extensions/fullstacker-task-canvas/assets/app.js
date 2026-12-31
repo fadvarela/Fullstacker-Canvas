@@ -601,7 +601,15 @@ async function showDev() {
     directives.value = r.directives;
     notify("Directivas guardadas: se conservarán en cada limpieza de contexto.", "ok");
   }) }, "Guardar directivas");
-  api("/api/dev/folders").then((r) => { auto.checked = r.autoCompact; everyMessages.value = r.everyMessages; directives.value = r.directives ?? ""; }).catch(() => {});
+  const counter = el("p", { class: "muted" }, "Contador: —");
+  const renderCounter = (r) => {
+    const every = Number(r.everyMessages);
+    const done = Math.min(Number(r.idleMessages) || 0, every);
+    counter.textContent = r.autoCompact
+      ? `Mensajes desde la última limpieza: ${done} de ${every} · faltan ${Math.max(every - done, 0)} para la limpieza automática.`
+      : `Limpieza automática desactivada · mensajes contados: ${done}.`;
+  };
+  api("/api/dev/folders").then((r) => { auto.checked = r.autoCompact; everyMessages.value = r.everyMessages; directives.value = r.directives ?? ""; renderCounter(r); }).catch(() => {});
   const showCompactModal = () => {
     const close = () => overlay.remove();
     const confirm = el("button", { class: "primary", type: "button", onclick: () => { close(); guarded(async () => {
@@ -660,8 +668,10 @@ async function showDev() {
   };
   filter.addEventListener("input", () => { page = 0; renderFolders(); });
   const reloadFolders = async () => {
-    allFolders = (await api("/api/dev/folders")).subfolders;
+    const r = await api("/api/dev/folders");
+    allFolders = r.subfolders;
     renderFolders();
+    if (document.activeElement !== everyMessages) renderCounter(r);
   };
   renderFolders();
   clearInterval(folderTimer);
@@ -682,10 +692,12 @@ async function showDev() {
           await api("/api/dev/launch-session", { method: "POST", body: { repo: repoSelect.value, purpose: purpose.value } });
           notify("Pedido enviado a esta sesión: el agente va a crear la subsesión hija.");
         }) }, "Nueva subsesión de desarrollo"),
-        refresh),
-      el("div", { class: "row" },
-        el("label", {}, auto, " Limpiar y reinyectar automáticamente cada ", everyMessages, " mensajes (resumen evolutivo + diseño general)"),
-        el("div", { class: "row" }, reset, compact)),
+        refresh)),
+    el("div", { class: "card stack" },
+      el("h3", {}, "Gestión de contexto"),
+      el("label", {}, auto, " Limpiar y reinyectar automáticamente cada ", everyMessages, " mensajes (resumen evolutivo + diseño general)"),
+      counter,
+      el("div", { class: "row" }, reset, compact),
       el("label", { class: "field" }, "Directivas permanentes (se reinyectan en cada limpieza o compactación)", directives),
       el("div", { class: "row" }, saveDirectives)),
     el("div", { class: "card stack" },

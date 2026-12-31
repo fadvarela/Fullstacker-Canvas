@@ -650,7 +650,7 @@ async function handleRequest(request, response, entry) {
         }
 
         if (request.method === "GET" && requestUrl.pathname === "/api/dev/folders") {
-            sendJson(response, 200, { ...getDevFolders(), autoCompact: isAutoCompactEnabled(entry.session.sessionId), everyMessages: getCompactEveryMessages(), directives: getDirectives() });
+            sendJson(response, 200, { ...getDevFolders(), autoCompact: isAutoCompactEnabled(entry.session.sessionId), everyMessages: getCompactEveryMessages(), idleMessages, directives: getDirectives() });
             return;
         }
 
