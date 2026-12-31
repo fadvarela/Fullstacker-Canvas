@@ -65,13 +65,21 @@ button.primary:hover:not(:disabled) { background: var(--primary-hover); box-shad
 button.danger { border-color: color-mix(in srgb, var(--danger) 65%, var(--border)); color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, var(--card)); }
 button.secondary { color: var(--fg); background: color-mix(in srgb, var(--surface-secondary) 82%, var(--card)); border-color: var(--border); }
 button.secondary:hover:not(:disabled) { border-color: var(--accent-purple); color: var(--fg); }
-:where(button) { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; font-size: 13px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
-button:not(.nav-tab):not(.subtab):not(.home-module):not(.nav-usage):not(.brand-home):not([role="tab"]) { padding: 6px 14px; }
-button.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+button:where(:not(.nav-tab):not(.subtab):not(.home-module):not(.nav-usage):not(.brand-home):not(.nav-dropdown-item)) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 6px 14px; background: var(--surface-secondary); border: 1px solid var(--border); font-size: 13px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+button:active:not(:disabled) { transform: translateY(1px); }
+button.primary { background: var(--primary-fill); border-color: transparent; color: #fff; }
+button.primary:hover:not(:disabled) { background: var(--primary-hover); border-color: transparent; }
+button.secondary { background: var(--surface-secondary); border-color: var(--border); }
+button.ghost { background: transparent; border-color: transparent; color: var(--muted); box-shadow: none; }
 button.ghost:hover:not(:disabled) { background: var(--surface-secondary); border-color: transparent; color: var(--fg); }
-button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 18%, var(--card)); border-color: var(--danger); }
+button.danger { background: transparent; border-color: color-mix(in srgb, var(--danger) 60%, var(--border)); color: var(--danger); }
+button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 16%, var(--card)); border-color: var(--danger); color: var(--danger); }
 button.sm { min-height: 28px; padding: 3px 10px; font-size: 12px; }
-button.icon-button { justify-content: center; min-width: 34px; padding: 6px 8px; }
+button.icon-button { min-width: 34px; padding: 6px 8px; }
+button.icon-button.sm { min-width: 28px; padding: 3px 6px; }
+.task-tabs { gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
+.task-tabs button { border-radius: 999px; font-weight: 600; background: transparent; color: var(--muted); border-color: var(--border); }
+.task-tabs button[aria-pressed="true"] { background: var(--primary-fill); border-color: transparent; color: #fff; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
 .toolbar-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 :focus-visible { outline: 2px solid var(--accent-violet); outline-offset: 3px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-violet) 14%, transparent); }
