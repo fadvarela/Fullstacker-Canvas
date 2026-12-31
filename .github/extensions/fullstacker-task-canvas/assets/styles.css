@@ -34,6 +34,9 @@ body { margin: 0; font: var(--text-body-medium, 14px)/var(--leading-body-medium,
 nav { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 nav button { background: transparent; border: 1px solid transparent; color: var(--muted); border-radius: 8px; padding: 7px 12px; }
 nav button:hover:not(:disabled) { background: var(--surface-secondary); color: var(--fg); }
+#main-nav { margin-left: 8px; gap: 2px; align-self: stretch; }
+#main-nav .nav-tab { border-radius: 0; border: 0; border-bottom: 2px solid transparent; padding: 8px 14px; font-weight: 600; }
+#main-nav .nav-tab[aria-pressed="true"] { color: var(--fg); border-bottom-color: var(--accent-purple); background: transparent; }
 .nav-menu { position: relative; }
 .nav-menu-btn { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
 .nav-menu-btn[aria-expanded="true"] { color: var(--fg); background: var(--surface-secondary); border-color: var(--accent-purple); box-shadow: 0 0 10px color-mix(in srgb, var(--accent-purple) 12%, transparent); }

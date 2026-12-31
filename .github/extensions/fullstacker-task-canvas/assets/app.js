@@ -518,13 +518,41 @@ async function filesPanel(code, area, hint) {
 let devTimer = null;
 let folderTimer = null;
 
+// Para agregar un módulo: sumar una entrada acá y su función show*.
+const modules = [
+  { id: "start", label: "Inicio", home: false, show: () => showStart() },
+  { id: "tasks", label: "En curso", icon: "📋", title: "Tareas en curso", description: "Importá PROAs desde Jira, creá tareas y abrí su sesión en Copilot App.", show: () => showHome("tasks") },
+  { id: "done", label: "Finalizadas", icon: "✅", title: "Tareas finalizadas", description: "Consultá el detalle de las tareas cerradas o reabrilas.", show: () => showHome("done") },
+  { id: "dev", label: "Desarrollo", icon: "🛠️", title: "Desarrollo", description: "Subsesiones de desarrollo, carpetas de trabajo y gestión del contexto.", developerOnly: true, show: () => showDev() },
+];
+let isDeveloper = false;
+const visibleModules = () => modules.filter((m) => !m.developerOnly || isDeveloper);
+
+function buildNav() {
+  const nav = document.getElementById("main-nav");
+  nav.replaceChildren(...visibleModules().map((m) =>
+    el("button", { id: `tab-${m.id}`, class: "nav-tab", type: "button", "aria-pressed": "false", onclick: () => guarded(m.show) }, m.label)));
+}
+
+async function showStart() {
+  setTab("start");
+  const cards = visibleModules().filter((m) => m.home !== false).map((m) =>
+    el("button", { class: "home-module", type: "button", onclick: () => guarded(m.show) },
+      el("span", { class: "home-module-icon", "aria-hidden": "true" }, m.icon),
+      el("h3", {}, m.title),
+      el("p", {}, m.description)));
+  main.replaceChildren(
+    hero("Fullstacker", "Elegí un módulo para empezar."),
+    el("section", { class: "home-modules" },
+      el("div", { class: "home-section-heading" }, el("h2", {}, "Módulos")),
+      el("div", { class: "home-grid" }, cards)));
+}
+
 function setTab(name) {
   clearTimeout(devTimer);
   clearInterval(folderTimer);
   if (name !== "dev" && workspaceRoot) setWorkspaceLink(workspaceRoot);
-  document.getElementById("tab-tasks").setAttribute("aria-pressed", String(name === "tasks"));
-  document.getElementById("tab-done").setAttribute("aria-pressed", String(name === "done"));
-  document.getElementById("tab-dev").setAttribute("aria-pressed", String(name === "dev"));
+  for (const m of modules) document.getElementById(`tab-${m.id}`)?.setAttribute("aria-pressed", String(m.id === name));
 }
 
 async function openFolder(path) {
@@ -669,10 +697,7 @@ async function showDev() {
       el("div", { class: "row" }, saveDirectives)));
 }
 
-document.getElementById("brand-home").addEventListener("click", () => guarded(() => showHome("tasks")));
-document.getElementById("tab-tasks").addEventListener("click", () => guarded(() => showHome("tasks")));
-document.getElementById("tab-done").addEventListener("click", () => guarded(() => showHome("done")));
-document.getElementById("tab-dev").addEventListener("click", () => guarded(showDev));
+document.getElementById("brand-home").addEventListener("click", () => guarded(showStart));
 const aboutPanel = document.getElementById("about");
 const loadAbout = async () => {
   const { canvas, core } = await api("/api/about");
@@ -697,10 +722,9 @@ guarded(async () => {
   workspaceRoot = info.sessionFolder || info.rootPath;
   hasSessionFolder = Boolean(info.sessionFolder);
   setWorkspaceLink(workspaceRoot);
+  isDeveloper = Boolean(info.isDeveloper);
+  buildNav();
   if (lockedTask) return showTask(lockedTask);
-  if (info.isDeveloper) {
-    document.getElementById("tab-dev").hidden = false;
-    return showDev();
-  }
-  await showHome();
+  if (isDeveloper) return showDev();
+  await showStart();
 });
