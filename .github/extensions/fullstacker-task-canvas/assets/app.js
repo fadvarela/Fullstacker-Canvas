@@ -738,5 +738,9 @@ guarded(async () => {
   hasSessionFolder = Boolean(info.sessionFolder);
   setWorkspaceLink(workspaceRoot);
   if (lockedTask) return showTask(lockedTask);
+  if (info.isDeveloper) {
+    document.getElementById("tab-dev").hidden = false;
+    return showDev();
+  }
   await showHome();
 });

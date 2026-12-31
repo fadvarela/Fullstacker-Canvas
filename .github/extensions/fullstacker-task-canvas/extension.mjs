@@ -638,9 +638,13 @@ async function handleRequest(request, response, entry) {
             }
         }
 
+        if (requestUrl.pathname.startsWith("/api/dev/") && !isDeveloperUser()) {
+            throw new HttpError(403, "La pestaña de desarrollo no está disponible para este usuario.");
+        }
+
         if (request.method === "GET" && requestUrl.pathname === "/api/workspace") {
             const workspace = await callCoreTool(entry.session, "get_workspace", {});
-            sendJson(response, 200, { ...workspace, sessionFolder: findSessionFolder(entry.session.sessionId) });
+            sendJson(response, 200, { ...workspace, sessionFolder: findSessionFolder(entry.session.sessionId), isDeveloper: isDeveloperUser() });
             return;
         }
 
@@ -1082,6 +1086,19 @@ const joinedSession = await joinSession({
     },
 });
 
+
+const developerLogins = new Set(["fadvarela", "fvarela_gss"]);
+
+function isDeveloperUser() {
+    const home = process.env.COPILOT_HOME || join(homedir(), ".copilot");
+    try {
+        const text = readFileSync(join(home, "config.json"), "utf8").replace(/^\s*\/\/.*$/gm, "");
+        const login = String(JSON.parse(text).lastLoggedInUser?.login ?? "").toLowerCase();
+        return developerLogins.has(login);
+    } catch {
+        return false;
+    }
+}
 
 const autoCompactFile = join(dirname(fileURLToPath(import.meta.url)), "autocompact.json");
 const defaultCompactEveryMessages = 10;

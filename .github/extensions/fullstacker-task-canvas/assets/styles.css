@@ -39,7 +39,7 @@ nav button:hover:not(:disabled) { background: var(--surface-secondary); color: v
 .nav-menu-btn[aria-expanded="true"] { color: var(--fg); background: var(--surface-secondary); border-color: var(--accent-purple); box-shadow: 0 0 10px color-mix(in srgb, var(--accent-purple) 12%, transparent); }
 .nav-caret { margin-left: 2px; font-size: 10px; }
 .nav-dropdown { position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; min-width: 248px; max-height: min(72vh, 560px); overflow-y: auto; padding: 5px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); box-shadow: var(--shadow-soft), 0 10px 32px color-mix(in srgb, var(--bg) 70%, transparent); }
-.nav-dropdown[hidden] { display: none; }
+.nav-dropdown[hidden], #tab-dev[hidden] { display: none; }
 .nav-dropdown-item { display: block; width: 100%; padding: 9px 12px; border: 0; border-radius: 6px; background: transparent; color: var(--fg); text-align: left; white-space: nowrap; }
 .nav-dropdown-item:hover:not(:disabled) { border-color: transparent; background: var(--surface-secondary); color: var(--fg); }
 .nav-dropdown-divider { height: 1px; margin: 5px 4px; background: var(--border); }
