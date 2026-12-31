@@ -465,7 +465,37 @@ async function getDevStatus() {
         const header = lines.shift() ?? "";
         repos.push({ name: repo.name, available: status.ok, branch: header.replace(/^##\s*/, ""), changes: lines, error: status.ok ? undefined : status.output });
     }
-    return { repos, scriptAvailable: existsSync(shipScript), job: describeShipJob() };
+    return { repos, scriptAvailable: existsSync(shipScript), job: describeShipJob(), devSessions: readDevSessions() };
+}
+
+const devSessionsFile = join(dirname(devRepos[0].path), ".fullstacker-dev-sessions.json");
+
+function readDevSessions() {
+    try {
+        const list = JSON.parse(readFileSync(devSessionsFile, "utf8"));
+        return Array.isArray(list) ? list : [];
+    } catch {
+        return [];
+    }
+}
+
+async function launchDevSession(session, repoName) {
+    const repo = devRepos.find((r) => r.name === repoName);
+    if (!repo || !existsSync(repo.path)) {
+        throw new HttpError(400, "Repositorio de desarrollo no válido.");
+    }
+    const existing = readDevSessions().filter((s) => s.repo === repo.name).length;
+    const name = `Dev ${repo.name.replace(/^Fullstacker-/, "")} #${existing + 1}`;
+    const launched = await callCoreTool(session, "launch_dev_session", { folderPath: repo.path, name });
+    const record = {
+        sessionId: launched.sessionId ?? launched.SessionId,
+        repo: repo.name,
+        name,
+        parentSessionId: session.sessionId,
+        createdAtUtc: new Date().toISOString(),
+    };
+    writeFileSync(devSessionsFile, JSON.stringify([record, ...readDevSessions()].slice(0, 50), null, 2));
+    return record;
 }
 
 function describeShipJob() {
@@ -675,6 +705,20 @@ async function handleRequest(request, response, entry) {
         }
 
         const sessionMatch = /^\/api\/proa-tasks\/([^/]+)\/(launch-session|open-session)$/.exec(requestUrl.pathname);
+        if (requestUrl.pathname === "/api/dev/launch-session") {
+            sendJson(response, 201, await launchDevSession(entry.session, String(body?.repo ?? "")));
+            return;
+        }
+
+        if (requestUrl.pathname === "/api/dev/open-session") {
+            const sessionId = String(body?.sessionId ?? "");
+            if (!uuidPattern.test(sessionId) || !readDevSessions().some((s) => String(s.sessionId).toLowerCase() === sessionId.toLowerCase())) {
+                throw new HttpError(404, "Sesión de desarrollo no encontrada.");
+            }
+            openAppSession(sessionId);
+            sendJson(response, 200, { opened: true });
+            return;
+        }
         if (sessionMatch) {
             const code = decodeURIComponent(sessionMatch[1]);
             if (sessionMatch[2] === "launch-session") {
