@@ -1129,23 +1129,42 @@ function setIdleMessages(value) {
     writeFileSync(autoCompactFile, JSON.stringify({ ...config, counters: { ...config.counters, [joinedSession.sessionId]: value } }, null, 2));
 }
 
-const defaultDirectives = [
-    "[Publicación] Tras publicar Fullstacker con fs-ship.ps1, recargá las extensiones vos mismo con extensions_reload; no le pidas al usuario desactivar/reactivar ni publicar desde el canvas.",
-    "[Diseño] Homogeneidad de diseño del canvas (assets/styles.css, assets/app.js): todo cambio de UI debe reutilizar el sistema existente; no inventar estilos ad hoc ni usar estilos inline.",
-    "[Botones] Variantes: base común y variantes por clase: primary (única acción principal de la vista), secondary (apoyo), ghost (Cancelar, Volver, iconos de fila), danger (destructivas; confirmar con confirmButton). Tamaños: sm e icon-button. Nunca un botón sin variante; pestañas con .nav-tab/.subtab y píldoras con .task-tabs.",
-    "[Layout] Estructura: acciones de la vista en una barra superior (.toolbar con .toolbar-actions: Volver a la izquierda, acciones a la derecha, primary al final); contenido en tarjetas .card con .stack; filas con .row; cabecera con hero(); navegación por módulos con el registro `modules` (un módulo por área; subpestañas dentro del módulo).",
-    "[Tokens] Variables: usar solo las variables CSS de :root (--bg, --card, --surface-secondary, --fg, --muted, --border, --accent-purple, --danger, --ok, --warning); no colores hardcodeados. Radio 8px en controles, 12px en tarjetas; tipografía y espaciado heredados del body.",
-    "[Textos] Textos de la UI en español rioplatense, claros y breves; sin prompt()/confirm() (usar modales propios); estados vacíos y errores siempre visibles con .muted/.banner; accesibilidad: aria-label en botones solo-icono y foco visible.",
-    "[Validación] Antes de publicar un cambio de UI: node --check de extension.mjs y assets/app.js; mantener CRLF usando edit.",
-        "[Arquitectura] (sin especificar)",
-        "[Backend] (sin especificar)",
-        "[Datos] (sin especificar)",
-        "[Seguridad] (sin especificar)",
-        "[Git] (sin especificar)",
-        "[Comunicación] (sin especificar)",
-        "[Contexto] (sin especificar)",
-].map((line) => `- ${line}`).join("\n");
-
+const defaultGroups = [
+    ["Publicación", [
+        "Tras publicar Fullstacker con fs-ship.ps1, recargá las extensiones vos mismo con extensions_reload; no le pidas al usuario desactivar/reactivar ni publicar desde el canvas.",
+    ]],
+    ["Diseño", [
+        "Homogeneidad de diseño del canvas (assets/styles.css, assets/app.js): todo cambio de UI debe reutilizar el sistema existente; no inventar estilos ad hoc ni usar estilos inline.",
+        "Tokens: usar solo las variables CSS de :root (--bg, --card, --surface-secondary, --fg, --muted, --border, --accent-purple, --danger, --ok, --warning); no colores hardcodeados. Radio 8px en controles, 12px en tarjetas; tipografía y espaciado heredados del body.",
+    ]],
+    ["Botones", [
+        "Variantes por clase: primary (única acción principal de la vista), secondary (apoyo), ghost (Cancelar, Volver, iconos de fila), danger (destructivas; confirmar con confirmButton).",
+        "Tamaños: sm e icon-button. Nunca un botón sin variante; pestañas con .nav-tab/.subtab y píldoras con .task-tabs.",
+    ]],
+    ["Layout", [
+        "Acciones de la vista en una barra superior (.toolbar con .toolbar-actions: Volver a la izquierda, acciones a la derecha, primary al final).",
+        "Contenido en tarjetas .card con .stack; filas con .row; cabecera con hero().",
+        "Navegación por módulos con el registro `modules` (un módulo por área; subpestañas dentro del módulo).",
+    ]],
+    ["Textos", [
+        "Textos de la UI en español rioplatense, claros y breves.",
+        "Sin prompt()/confirm() (usar modales propios); estados vacíos y errores siempre visibles con .muted/.banner.",
+        "Accesibilidad: aria-label en botones solo-icono y foco visible.",
+    ]],
+    ["Validación", [
+        "Antes de publicar un cambio de UI: node --check de extension.mjs y assets/app.js; mantener CRLF usando edit.",
+    ]],
+    ["Arquitectura", []],
+    ["Backend", []],
+    ["Datos", []],
+    ["Seguridad", []],
+    ["Git", []],
+    ["Comunicación", []],
+    ["Contexto", []],
+];
+const defaultDirectives = defaultGroups
+    .map(([title, items]) => `## ${title}\n${items.length ? items.map((item, index) => `${index + 1}. ${item}`).join("\n") : "(sin especificar)"}`)
+    .join("\n\n");
 function getDirectives() {
     const value = readAutoCompactConfig().directives;
     return typeof value === "string" ? value : defaultDirectives;
