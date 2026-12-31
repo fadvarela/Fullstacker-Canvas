@@ -1137,6 +1137,13 @@ const defaultDirectives = [
     "[Tokens] Variables: usar solo las variables CSS de :root (--bg, --card, --surface-secondary, --fg, --muted, --border, --accent-purple, --danger, --ok, --warning); no colores hardcodeados. Radio 8px en controles, 12px en tarjetas; tipografía y espaciado heredados del body.",
     "[Textos] Textos de la UI en español rioplatense, claros y breves; sin prompt()/confirm() (usar modales propios); estados vacíos y errores siempre visibles con .muted/.banner; accesibilidad: aria-label en botones solo-icono y foco visible.",
     "[Validación] Antes de publicar un cambio de UI: node --check de extension.mjs y assets/app.js; mantener CRLF usando edit.",
+        "[Arquitectura] (sin especificar)",
+        "[Backend] (sin especificar)",
+        "[Datos] (sin especificar)",
+        "[Seguridad] (sin especificar)",
+        "[Git] (sin especificar)",
+        "[Comunicación] (sin especificar)",
+        "[Contexto] (sin especificar)",
 ].map((line) => `- ${line}`).join("\n");
 
 function getDirectives() {
