@@ -516,9 +516,11 @@ async function filesPanel(code, area, hint) {
 }
 
 let devTimer = null;
+let folderTimer = null;
 
 function setTab(name) {
   clearTimeout(devTimer);
+  clearInterval(folderTimer);
   if (name !== "dev" && workspaceRoot) setWorkspaceLink(workspaceRoot);
   document.getElementById("tab-tasks").setAttribute("aria-pressed", String(name === "tasks"));
   document.getElementById("tab-done").setAttribute("aria-pressed", String(name === "done"));
@@ -586,14 +588,41 @@ async function showDev() {
   const folderLink = (path, text) => el("a", { href: "#", class: "mono folder-link", title: "Abrir en el Explorador", onclick: (e) => { e.preventDefault(); guarded(() => openFolder(path)); } }, text);
   setWorkspaceLink(hasSessionFolder ? workspaceRoot : folders.root);
 
+  const pageSize = 8;
+  let allFolders = folders.subfolders;
+  let page = 0;
+  const filter = el("input", { type: "search", placeholder: "Filtrar subcarpetas…" });
+  const folderList = el("div", {});
+  const pager = el("div", { class: "row" });
+  const renderFolders = () => {
+    const term = filter.value.trim().toLowerCase();
+    const items = allFolders.filter((f) => f.name.toLowerCase().includes(term));
+    const pages = Math.max(1, Math.ceil(items.length / pageSize));
+    page = Math.min(page, pages - 1);
+    const slice = items.slice(page * pageSize, (page + 1) * pageSize);
+    folderList.replaceChildren(slice.length
+      ? el("ul", {}, slice.map((f) => el("li", {}, folderLink(f.path, f.name))))
+      : el("p", { class: "muted" }, allFolders.length ? "Ninguna subcarpeta coincide con el filtro." : "Todavía no hay subsesiones: cada una crea su subcarpeta acá."));
+    pager.replaceChildren(
+      el("button", { class: "secondary", type: "button", disabled: page === 0, onclick: () => { page--; renderFolders(); } }, "Anterior"),
+      el("span", { class: "muted" }, `Página ${page + 1} de ${pages} · ${items.length} carpetas`),
+      el("button", { class: "secondary", type: "button", disabled: page >= pages - 1, onclick: () => { page++; renderFolders(); } }, "Siguiente"));
+  };
+  filter.addEventListener("input", () => { page = 0; renderFolders(); });
+  const reloadFolders = async () => {
+    allFolders = (await api("/api/dev/folders")).subfolders;
+    renderFolders();
+  };
+  renderFolders();
+  clearInterval(folderTimer);
+  folderTimer = setInterval(() => { reloadFolders().catch(() => {}); }, 4000);
+
   main.replaceChildren(
     hero("Desarrollo", "Publicá los cambios de Fullstacker: tests, republicación del Core, commit y push de los repos."),
     el("div", { class: "card stack" },
       el("h3", {}, "Carpetas de trabajo"),
       el("p", {}, "General: ", folderLink(folders.root, folders.root)),
-      folders.subfolders.length
-        ? el("ul", {}, folders.subfolders.map((f) => el("li", {}, folderLink(f.path, f.name))))
-        : el("p", { class: "muted" }, "Todavía no hay subsesiones: cada una crea su subcarpeta acá.")),
+      filter, folderList, pager),
     el("div", { class: "card actions-panel stack" },
       el("h3", {}, "Acciones"),
       el("div", { class: "row" },

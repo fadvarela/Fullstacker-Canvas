@@ -634,6 +634,11 @@ async function handleRequest(request, response, entry) {
             return;
         }
 
+        if (request.method === "GET" && requestUrl.pathname === "/api/dev/folders") {
+            sendJson(response, 200, getDevFolders());
+            return;
+        }
+
         if (request.method === "GET" && requestUrl.pathname === "/api/dev/status") {
             sendJson(response, 200, await getDevStatus());
             return;
