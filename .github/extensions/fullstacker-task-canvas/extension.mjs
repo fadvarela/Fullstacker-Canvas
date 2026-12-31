@@ -1114,7 +1114,7 @@ function readAutoCompactConfig() {
 }
 
 const defaultDirectives = [
-    "Tras publicar Fullstacker con fs-ship.ps1, recargá las extensiones vos mismo con extensions_reload; no le pidas al usuario desactivar/reactivar ni publicar desde el canvas.",
+    "Al publicar Fullstacker con fs-ship.ps1 desde el canvas, las extensiones de Copilot App se recargan solas; no pidas ni hagas la recarga manual (desactivar/reactivar) salvo que falle.",
 ].join("\n");
 
 function getDirectives() {
