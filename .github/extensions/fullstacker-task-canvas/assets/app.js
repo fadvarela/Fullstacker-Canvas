@@ -595,7 +595,13 @@ async function showDev() {
     everyMessages.value = r.everyMessages;
     notify(`La limpieza automática se hará cada ${r.everyMessages} mensajes.`, "ok");
   }));
-  api("/api/dev/folders").then((r) => { auto.checked = r.autoCompact; everyMessages.value = r.everyMessages; }).catch(() => {});
+  const directives = el("textarea", { rows: "5", maxlength: "4000", placeholder: "Una directiva por línea. Se reinyectan tras cada limpieza o compactación del contexto." });
+  const saveDirectives = el("button", { class: "secondary", type: "button", onclick: () => guarded(async () => {
+    const r = await api("/api/dev/directives", { method: "POST", body: { directives: directives.value } });
+    directives.value = r.directives;
+    notify("Directivas guardadas: se conservarán en cada limpieza de contexto.", "ok");
+  }) }, "Guardar directivas");
+  api("/api/dev/folders").then((r) => { auto.checked = r.autoCompact; everyMessages.value = r.everyMessages; directives.value = r.directives ?? ""; }).catch(() => {});
   const showCompactModal = () => {
     const close = () => overlay.remove();
     const confirm = el("button", { class: "primary", type: "button", onclick: () => { close(); guarded(async () => {
@@ -679,7 +685,9 @@ async function showDev() {
         refresh),
       el("div", { class: "row" },
         el("label", {}, auto, " Limpiar y reinyectar automáticamente cada ", everyMessages, " mensajes (resumen evolutivo + diseño general)"),
-        el("div", { class: "row" }, reset, compact))),
+        el("div", { class: "row" }, reset, compact)),
+      el("label", { class: "field" }, "Directivas permanentes (se reinyectan en cada limpieza o compactación)", directives),
+      el("div", { class: "row" }, saveDirectives)),
     el("div", { class: "card stack" },
       el("label", { class: "field" }, "Mensaje de commit", message),
       el("div", { class: "row" }, ship),

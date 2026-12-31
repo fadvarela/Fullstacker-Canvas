@@ -650,7 +650,7 @@ async function handleRequest(request, response, entry) {
         }
 
         if (request.method === "GET" && requestUrl.pathname === "/api/dev/folders") {
-            sendJson(response, 200, { ...getDevFolders(), autoCompact: isAutoCompactEnabled(entry.session.sessionId), everyMessages: getCompactEveryMessages() });
+            sendJson(response, 200, { ...getDevFolders(), autoCompact: isAutoCompactEnabled(entry.session.sessionId), everyMessages: getCompactEveryMessages(), directives: getDirectives() });
             return;
         }
 
@@ -766,6 +766,11 @@ async function handleRequest(request, response, entry) {
         const sessionMatch = /^\/api\/proa-tasks\/([^/]+)\/(launch-session|open-session)$/.exec(requestUrl.pathname);
         if (requestUrl.pathname === "/api/dev/launch-session") {
             sendJson(response, 202, await requestDevSubsession(entry.session, String(body?.repo ?? ""), body?.purpose));
+            return;
+        }
+
+        if (requestUrl.pathname === "/api/dev/directives") {
+            sendJson(response, 200, { directives: setDirectives(body?.directives) });
             return;
         }
 
@@ -1018,9 +1023,10 @@ const resetContextTool = {
         const prompt = [
             "Contexto reiniciado por Fullstacker. Retomá desde acá sin pedir que te repitan lo anterior.",
             "## Diseño general (ancla)", anchor,
+            directivesSection(),
             "## Resumen evolutivo", summary,
             `Archivos de referencia: ${anchorFile} y ${evolutiveFile}. Respondé solo "Contexto restaurado." y esperá instrucciones.`,
-        ].join("\n\n");
+        ].filter(Boolean).join("\n\n");
         await joinedSession.rpc.history.clearContext({ prompt });
         return "Contexto limpiado y resumen reinyectado.";
     },
@@ -1090,6 +1096,27 @@ function readAutoCompactConfig() {
     }
 }
 
+const defaultDirectives = [
+    "Al publicar Fullstacker con fs-ship.ps1 desde el canvas, las extensiones de Copilot App se recargan solas; no pidas ni hagas la recarga manual (desactivar/reactivar) salvo que falle.",
+].join("\n");
+
+function getDirectives() {
+    const value = readAutoCompactConfig().directives;
+    return typeof value === "string" ? value : defaultDirectives;
+}
+
+function setDirectives(value) {
+    const text = String(value ?? "").replace(/\r\n/g, "\n").trim();
+    if (text.length > 4000) throw new Error("Las directivas admiten hasta 4000 caracteres.");
+    writeFileSync(autoCompactFile, JSON.stringify({ ...readAutoCompactConfig(), directives: text }, null, 2));
+    return text;
+}
+
+function directivesSection() {
+    const text = getDirectives().trim();
+    return text ? ["## Directivas permanentes del usuario (obligatorias; se conservan en cada limpieza)", text].join("\n") : "";
+}
+
 function readAutoCompactSessions() {
     return readAutoCompactConfig().sessions ?? [];
 }
@@ -1147,7 +1174,8 @@ async function compactContext(session) {
                 `Ancla de diseño: el archivo "${anchor}" contiene el lineamiento general de Fullstacker. Al resumir, indicá que debe leerse con la herramienta de lectura al retomar y NO copies su contenido.`,
                 "Conservá solo: (1) los últimos 3 pedidos del usuario con su estado y archivos tocados; (2) decisiones vigentes que NO estén en el ancla; (3) pendientes. Si una decisión nueva cambia el diseño general, agregala al ancla (una línea) antes de resumir.",
                 "Todo lo anterior a los últimos 3 pedidos: omitilo. Sin salidas de herramientas, logs, diffs, exploraciones ni intentos descartados. Resumen total máximo ~25 líneas.",
-            ].join("\n"),
+                directivesSection() && `Conservá textualmente estas directivas del usuario en el resumen:\n${directivesSection()}`,
+            ].filter(Boolean).join("\n"),
         });
         idleMessages = 0;
         return result;
