@@ -485,7 +485,7 @@ async function requestDevSubsession(session, repoName, purpose = "") {
         "Usá list_repositories para encontrar el proyecto de esa ruta; si no está registrado, registralo con add_repository (path).",
         "Después usá create_session con ese project_id, workspace_type \"worktree\", name \"" + sessionName + "\", coordinate_with_creator true y un kickoff.prompt breve que diga que es una sesión de desarrollo de Fullstacker sobre ese repo, que su carpeta de trabajo para notas y archivos auxiliares es \"" + folder + "\" (ya existe) y que espere instrucciones.",
         "En create_session pasá además kickoff.agent \"art-fullstack-agent\", kickoff.model \"gpt-6-luna\", kickoff.reasoning_effort \"medium\" y kickoff.mode \"interactive\".",
-        "Cuando se cree, abrila para el usuario con navigate_to usando el id devuelto.",
+        "Cuando se cree, escribí en la subcarpeta el archivo session.json con {\"sessionId\": \"<id devuelto>\", \"name\": \"" + sessionName + "\", \"repo\": \"" + repo.name + "\"} (UTF-8, sin BOM) para vincularla con la sesión, y abrila para el usuario con navigate_to usando ese id. Subcarpeta: " + folder,
         "No hagas commits, push ni otros cambios. Al terminar, informá en una línea el nombre de la sesión creada.",
     ].join("\n");
     await session.send({ prompt });
@@ -509,6 +509,21 @@ function getDevFolders() {
         .map((d) => ({ name: d.name, path: join(root, d.name) }))
         .sort((a, b) => b.name.localeCompare(a.name));
     return { root, subfolders };
+}
+
+function findSessionFolder(sessionId) {
+    if (!sessionId) return "";
+    try {
+        const { root, subfolders } = getDevFolders();
+        for (const sub of subfolders) {
+            const marker = join(sub.path, "session.json");
+            if (!existsSync(marker)) continue;
+            const data = JSON.parse(readFileSync(marker, "utf8").replace(/^\uFEFF/, ""));
+            if (data?.sessionId === sessionId) return sub.path;
+        }
+    } catch {
+    }
+    return "";
 }
 
 function openFolder(path) {
@@ -609,7 +624,8 @@ async function handleRequest(request, response, entry) {
         }
 
         if (request.method === "GET" && requestUrl.pathname === "/api/workspace") {
-            sendJson(response, 200, await callCoreTool(entry.session, "get_workspace", {}));
+            const workspace = await callCoreTool(entry.session, "get_workspace", {});
+            sendJson(response, 200, { ...workspace, sessionFolder: findSessionFolder(entry.session.sessionId) });
             return;
         }
 

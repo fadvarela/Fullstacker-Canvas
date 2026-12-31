@@ -530,6 +530,7 @@ async function openFolder(path) {
 }
 
 let workspaceRoot = "";
+let hasSessionFolder = false;
 function setWorkspaceLink(path) {
   const label = document.getElementById("workspace-label");
   label.textContent = path;
@@ -583,7 +584,7 @@ async function showDev() {
 
   const folders = status.folders;
   const folderLink = (path, text) => el("a", { href: "#", class: "mono folder-link", title: "Abrir en el Explorador", onclick: (e) => { e.preventDefault(); guarded(() => openFolder(path)); } }, text);
-  setWorkspaceLink(folders.root);
+  setWorkspaceLink(hasSessionFolder ? workspaceRoot : folders.root);
 
   main.replaceChildren(
     hero("Desarrollo", "Publicá los cambios de Fullstacker: tests, republicación del Core, commit y push de los repos."),
@@ -637,7 +638,8 @@ aboutPanel.addEventListener("toggle", () => aboutPanel.open && guarded(loadAbout
 
 guarded(async () => {
   const info = await api("/api/workspace");
-  workspaceRoot = info.rootPath;
+  workspaceRoot = info.sessionFolder || info.rootPath;
+  hasSessionFolder = Boolean(info.sessionFolder);
   setWorkspaceLink(workspaceRoot);
   if (lockedTask) return showTask(lockedTask);
   await showHome();
