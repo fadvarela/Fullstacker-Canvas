@@ -484,6 +484,8 @@ async function requestDevSubsession(session, repoName, purpose = "") {
         `Creá una subsesión de desarrollo hija de ESTA sesión para el repositorio ${repo.name} (${repo.path}).`,
         "Usá list_repositories para encontrar el proyecto de esa ruta; si no está registrado, registralo con add_repository (path).",
         "Después usá create_session con ese project_id, workspace_type \"worktree\", name \"" + sessionName + "\", coordinate_with_creator true y un kickoff.prompt breve que diga que es una sesión de desarrollo de Fullstacker sobre ese repo, que su carpeta de trabajo para notas y archivos auxiliares es \"" + folder + "\" (ya existe) y que espere instrucciones.",
+        "En create_session pasá además kickoff.agent \"art-fullstack-agent\", kickoff.model \"gpt-6-luna\", kickoff.reasoning_effort \"medium\" y kickoff.mode \"interactive\".",
+        "Cuando se cree, abrila para el usuario con navigate_to usando el id devuelto.",
         "No hagas commits, push ni otros cambios. Al terminar, informá en una línea el nombre de la sesión creada.",
     ].join("\n");
     await session.send({ prompt });
