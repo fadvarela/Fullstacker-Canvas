@@ -639,7 +639,7 @@ async function handleRequest(request, response, entry) {
         }
 
         if (request.method === "GET" && requestUrl.pathname === "/api/dev/folders") {
-            sendJson(response, 200, { ...getDevFolders(), autoCompact: isAutoCompactEnabled(entry.session.sessionId) });
+            sendJson(response, 200, { ...getDevFolders(), autoCompact: isAutoCompactEnabled(entry.session.sessionId), everyMessages: getCompactEveryMessages() });
             return;
         }
 
@@ -759,8 +759,9 @@ async function handleRequest(request, response, entry) {
         }
 
         if (requestUrl.pathname === "/api/dev/autocompact") {
-            setAutoCompact(entry.session.sessionId, Boolean(body?.enabled));
-            sendJson(response, 200, { enabled: isAutoCompactEnabled(entry.session.sessionId) });
+            if (body?.enabled !== undefined) setAutoCompact(entry.session.sessionId, Boolean(body.enabled));
+            if (body?.everyMessages !== undefined) setCompactEveryMessages(body.everyMessages);
+            sendJson(response, 200, { enabled: isAutoCompactEnabled(entry.session.sessionId), everyMessages: getCompactEveryMessages() });
             return;
         }
 
@@ -1066,16 +1067,31 @@ const joinedSession = await joinSession({
 
 
 const autoCompactFile = join(dirname(fileURLToPath(import.meta.url)), "autocompact.json");
-const compactEveryTurns = 3;
-let idleTurns = 0;
+const defaultCompactEveryMessages = 10;
+let idleMessages = 0;
 let compacting = false;
 
-function readAutoCompactSessions() {
+function readAutoCompactConfig() {
     try {
-        return JSON.parse(readFileSync(autoCompactFile, "utf8")).sessions ?? [];
+        return JSON.parse(readFileSync(autoCompactFile, "utf8"));
     } catch {
-        return [];
+        return {};
     }
+}
+
+function readAutoCompactSessions() {
+    return readAutoCompactConfig().sessions ?? [];
+}
+
+function getCompactEveryMessages() {
+    const value = Number(readAutoCompactConfig().everyMessages);
+    return Number.isInteger(value) && value >= 1 ? value : defaultCompactEveryMessages;
+}
+
+function setCompactEveryMessages(value) {
+    const number = Number(value);
+    if (!Number.isInteger(number) || number < 1 || number > 100) throw new Error("La cantidad de mensajes debe ser un entero entre 1 y 100.");
+    writeFileSync(autoCompactFile, JSON.stringify({ ...readAutoCompactConfig(), everyMessages: number }, null, 2));
 }
 
 function isAutoCompactEnabled(sessionId) {
@@ -1085,7 +1101,7 @@ function isAutoCompactEnabled(sessionId) {
 function setAutoCompact(sessionId, enabled) {
     const sessions = new Set(readAutoCompactSessions());
     if (enabled) sessions.add(sessionId); else sessions.delete(sessionId);
-    writeFileSync(autoCompactFile, JSON.stringify({ sessions: [...sessions] }, null, 2));
+    writeFileSync(autoCompactFile, JSON.stringify({ ...readAutoCompactConfig(), sessions: [...sessions] }, null, 2));
 }
 
 function ensureDesignAnchor() {
@@ -1122,7 +1138,7 @@ async function compactContext(session) {
                 "Todo lo anterior a los últimos 3 pedidos: omitilo. Sin salidas de herramientas, logs, diffs, exploraciones ni intentos descartados. Resumen total máximo ~25 líneas.",
             ].join("\n"),
         });
-        idleTurns = 0;
+        idleMessages = 0;
         return result;
     } finally {
         compacting = false;
@@ -1134,7 +1150,7 @@ let resetPending = false;
 async function requestContextReset(session) {
     if (resetPending) return { skipped: true };
     resetPending = true;
-    idleTurns = 0;
+    idleMessages = 0;
     await session.send({
         prompt: [
             "[Fullstacker] Mantenimiento de contexto. Sin hacer nada más, llamá ahora a la herramienta fs_reset_context con un `summary` en markdown (máx. ~30 líneas) que contenga:",
@@ -1148,11 +1164,11 @@ async function requestContextReset(session) {
 joinedSession.on("session.idle", () => {
     if (resetPending) {
         resetPending = false;
-        idleTurns = 0;
+        idleMessages = 0;
         return;
     }
     if (compacting || !isAutoCompactEnabled(joinedSession.sessionId)) return;
-    if (++idleTurns < compactEveryTurns) return;
+    if (++idleMessages < getCompactEveryMessages()) return;
     requestContextReset(joinedSession).catch((error) => {
         resetPending = false;
         joinedSession.log(`Fullstacker: no se pudo limpiar el contexto: ${error.message}`, { level: "warning" });

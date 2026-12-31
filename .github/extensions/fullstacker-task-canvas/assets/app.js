@@ -585,11 +585,17 @@ async function showDev() {
   const purpose = el("input", { type: "text", maxlength: "40", placeholder: "Para qué es (opcional)" });
 
   const auto = el("input", { type: "checkbox" });
+  const everyMessages = el("input", { type: "number", min: "1", max: "100", step: "1", value: "10", style: "width:4.5em", title: "Cantidad de mensajes entre limpiezas" });
   auto.addEventListener("change", () => guarded(async () => {
-    await api("/api/dev/autocompact", { method: "POST", body: { enabled: auto.checked } });
-    notify(auto.checked ? "Limpieza automática con reinyección activada (cada 3 turnos)." : "Limpieza automática desactivada.");
+    await api("/api/dev/autocompact", { method: "POST", body: { enabled: auto.checked, everyMessages: Number(everyMessages.value) } });
+    notify(auto.checked ? `Limpieza automática con reinyección activada (cada ${everyMessages.value} mensajes).` : "Limpieza automática desactivada.");
   }));
-  api("/api/dev/folders").then((r) => { auto.checked = r.autoCompact; }).catch(() => {});
+  everyMessages.addEventListener("change", () => guarded(async () => {
+    const r = await api("/api/dev/autocompact", { method: "POST", body: { everyMessages: Number(everyMessages.value) } });
+    everyMessages.value = r.everyMessages;
+    notify(`La limpieza automática se hará cada ${r.everyMessages} mensajes.`, "ok");
+  }));
+  api("/api/dev/folders").then((r) => { auto.checked = r.autoCompact; everyMessages.value = r.everyMessages; }).catch(() => {});
   const showCompactModal = () => {
     const close = () => overlay.remove();
     const confirm = el("button", { class: "primary", type: "button", onclick: () => { close(); guarded(async () => {
@@ -672,7 +678,7 @@ async function showDev() {
         }) }, "Nueva subsesión de desarrollo"),
         refresh),
       el("div", { class: "row" },
-        el("label", {}, auto, " Limpiar y reinyectar automáticamente cada 3 turnos (resumen evolutivo + diseño general)"),
+        el("label", {}, auto, " Limpiar y reinyectar automáticamente cada ", everyMessages, " mensajes (resumen evolutivo + diseño general)"),
         el("div", { class: "row" }, reset, compact))),
     el("div", { class: "card stack" },
       el("label", { class: "field" }, "Mensaje de commit", message),
