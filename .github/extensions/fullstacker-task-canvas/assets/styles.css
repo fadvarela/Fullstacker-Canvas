@@ -37,6 +37,10 @@ nav button:hover:not(:disabled) { background: var(--surface-secondary); color: v
 #main-nav { margin-left: 8px; gap: 2px; align-self: stretch; }
 #main-nav .nav-tab { border-radius: 0; border: 0; border-bottom: 2px solid transparent; padding: 8px 14px; font-weight: 600; }
 #main-nav .nav-tab[aria-pressed="true"] { color: var(--fg); border-bottom-color: var(--accent-purple); background: transparent; }
+.subtabs { display: flex; gap: 2px; margin: 12px 0 4px; border-bottom: 1px solid var(--border); }
+.subtab { background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); padding: 7px 14px; font-weight: 600; }
+.subtab:hover:not(:disabled) { color: var(--fg); background: var(--surface-secondary); }
+.subtab[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent-purple); }
 .nav-menu { position: relative; }
 .nav-menu-btn { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
 .nav-menu-btn[aria-expanded="true"] { color: var(--fg); background: var(--surface-secondary); border-color: var(--accent-purple); box-shadow: 0 0 10px color-mix(in srgb, var(--accent-purple) 12%, transparent); }

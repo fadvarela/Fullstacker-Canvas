@@ -92,6 +92,12 @@ function openManualModal(onCreated) {
   title.querySelector("input").focus();
 }
 
+function taskSubtabs(active) {
+  return el("div", { class: "subtabs", role: "tablist", "aria-label": "Estado de las tareas" },
+    [["tasks", "En curso"], ["done", "Finalizadas"]].map(([id, label]) =>
+      el("button", { class: "subtab", type: "button", role: "tab", "aria-selected": String(id === active), onclick: () => guarded(() => showHome(id)) }, label)));
+}
+
 async function showHome(view = "tasks") {
   setTab(view);
   if (view === "done") return showDone();
@@ -140,6 +146,7 @@ async function showHome(view = "tasks") {
   const tasks = await api("/api/proa-tasks");
   main.replaceChildren(
     hero("Tareas de trabajo", "Ingresá una PROA: se obtiene su metadata de Jira, se crea su carpeta en el Workspace y se abre la sesión en Copilot App."),
+    taskSubtabs("tasks"),
     form,
     el("h2", {}, `En curso (${tasks.filter((t) => t.state !== "Finalizado").length})`),
     ...taskList(tasks.filter((t) => t.state !== "Finalizado"), "No hay tareas en curso."));
@@ -186,6 +193,7 @@ async function showDone() {
   const tasks = (await api("/api/proa-tasks")).filter((t) => t.state === "Finalizado");
   main.replaceChildren(
     hero("Tareas finalizadas", "Podés abrir una tarea finalizada para ver su detalle o reabrirla (vuelve a En curso)."),
+    taskSubtabs("done"),
     el("h2", {}, `Finalizadas (${tasks.length})`),
     ...taskList(tasks, "Todavía no hay tareas finalizadas."));
 }
@@ -521,9 +529,7 @@ let folderTimer = null;
 // Para agregar un módulo: sumar una entrada acá y su función show*.
 const modules = [
   { id: "start", label: "Inicio", home: false, show: () => showStart() },
-  { id: "tasks", label: "En curso", icon: "📋", title: "Tareas en curso", description: "Importá PROAs desde Jira, creá tareas y abrí su sesión en Copilot App.", show: () => showHome("tasks") },
-  { id: "done", label: "Finalizadas", icon: "✅", title: "Tareas finalizadas", description: "Consultá el detalle de las tareas cerradas o reabrilas.", show: () => showHome("done") },
-  { id: "dev", label: "Desarrollo", icon: "🛠️", title: "Desarrollo", description: "Subsesiones de desarrollo, carpetas de trabajo y gestión del contexto.", developerOnly: true, show: () => showDev() },
+  { id: "tasks", label: "Tareas", icon: "📋", title: "Tareas", description: "Tareas en curso y finalizadas: importá PROAs desde Jira, abrí su sesión en Copilot App o reabrilas.", show: () => showHome("tasks") },  { id: "dev", label: "Desarrollo", icon: "🛠️", title: "Desarrollo", description: "Subsesiones de desarrollo, carpetas de trabajo y gestión del contexto.", developerOnly: true, show: () => showDev() },
 ];
 let isDeveloper = false;
 const visibleModules = () => modules.filter((m) => !m.developerOnly || isDeveloper);
@@ -552,7 +558,8 @@ function setTab(name) {
   clearTimeout(devTimer);
   clearInterval(folderTimer);
   if (name !== "dev" && workspaceRoot) setWorkspaceLink(workspaceRoot);
-  for (const m of modules) document.getElementById(`tab-${m.id}`)?.setAttribute("aria-pressed", String(m.id === name));
+  const active = name === "done" ? "tasks" : name;
+  for (const m of modules) document.getElementById(`tab-${m.id}`)?.setAttribute("aria-pressed", String(m.id === active));
 }
 
 async function openFolder(path) {
