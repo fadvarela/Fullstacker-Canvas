@@ -519,9 +519,23 @@ let devTimer = null;
 
 function setTab(name) {
   clearTimeout(devTimer);
+  if (name !== "dev" && workspaceRoot) setWorkspaceLink(workspaceRoot);
   document.getElementById("tab-tasks").setAttribute("aria-pressed", String(name === "tasks"));
   document.getElementById("tab-done").setAttribute("aria-pressed", String(name === "done"));
   document.getElementById("tab-dev").setAttribute("aria-pressed", String(name === "dev"));
+}
+
+async function openFolder(path) {
+  await api("/api/open-folder", { method: "POST", body: { path } });
+}
+
+let workspaceRoot = "";
+function setWorkspaceLink(path) {
+  const label = document.getElementById("workspace-label");
+  label.textContent = path;
+  label.classList.add("folder-link");
+  label.title = "Abrir en el Explorador";
+  label.onclick = () => guarded(() => openFolder(path));
 }
 
 async function showDev() {
@@ -567,8 +581,18 @@ async function showDev() {
 
   const purpose = el("input", { type: "text", maxlength: "40", placeholder: "Para qué es (opcional)" });
 
+  const folders = status.folders;
+  const folderLink = (path, text) => el("a", { href: "#", class: "mono folder-link", title: "Abrir en el Explorador", onclick: (e) => { e.preventDefault(); guarded(() => openFolder(path)); } }, text);
+  setWorkspaceLink(folders.root);
+
   main.replaceChildren(
     hero("Desarrollo", "Publicá los cambios de Fullstacker: tests, republicación del Core, commit y push de los repos."),
+    el("div", { class: "card stack" },
+      el("h3", {}, "Carpetas de trabajo"),
+      el("p", {}, "General: ", folderLink(folders.root, folders.root)),
+      folders.subfolders.length
+        ? el("ul", {}, folders.subfolders.map((f) => el("li", {}, folderLink(f.path, f.name))))
+        : el("p", { class: "muted" }, "Todavía no hay subsesiones: cada una crea su subcarpeta acá.")),
     el("div", { class: "card actions-panel stack" },
       el("h3", {}, "Acciones"),
       el("div", { class: "row" },
@@ -613,7 +637,8 @@ aboutPanel.addEventListener("toggle", () => aboutPanel.open && guarded(loadAbout
 
 guarded(async () => {
   const info = await api("/api/workspace");
-  document.getElementById("workspace-label").textContent = info.rootPath;
+  workspaceRoot = info.rootPath;
+  setWorkspaceLink(workspaceRoot);
   if (lockedTask) return showTask(lockedTask);
   await showHome();
 });

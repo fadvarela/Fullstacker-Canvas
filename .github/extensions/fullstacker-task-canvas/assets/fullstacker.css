@@ -70,3 +70,5 @@
 .pill.warn{border-color:#d29922;color:#d29922}
 pre.error{color:#f85149}
 pre.mono{white-space:pre-wrap;margin:0}
+
+.folder-link { cursor: pointer; text-decoration: underline; }

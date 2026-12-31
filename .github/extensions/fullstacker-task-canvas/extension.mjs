@@ -2,7 +2,7 @@ import { spawn, execFile } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { createServer } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { readFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
@@ -465,7 +465,7 @@ async function getDevStatus() {
         const header = lines.shift() ?? "";
         repos.push({ name: repo.name, available: status.ok, branch: header.replace(/^##\s*/, ""), changes: lines, error: status.ok ? undefined : status.output });
     }
-    return { repos, scriptAvailable: existsSync(shipScript), job: describeShipJob() };
+    return { repos, scriptAvailable: existsSync(shipScript), job: describeShipJob(), folders: getDevFolders() };
 }
 
 async function requestDevSubsession(session, repoName, purpose = "") {
@@ -474,15 +474,50 @@ async function requestDevSubsession(session, repoName, purpose = "") {
         throw new HttpError(400, "Repositorio de desarrollo no válido.");
     }
     const label = String(purpose ?? "").replace(/[\r\n"]+/g, " ").trim().slice(0, 40);
-    const sessionName = `Dev ${repo.name.replace(/^Fullstacker-/, "")}${label ? `: ${label}` : ""}`;
+    const shortName = repo.name.replace(/^Fullstacker-/, "");
+    const sessionName = `Dev ${shortName}${label ? `: ${label}` : ""}`;
+    const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
+    const slug = label.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const folder = join(ensureDevFolder(), `${shortName}-${stamp}${slug ? `-${slug}` : ""}`);
+    mkdirSync(folder, { recursive: true });
     const prompt = [
         `Creá una subsesión de desarrollo hija de ESTA sesión para el repositorio ${repo.name} (${repo.path}).`,
         "Usá list_repositories para encontrar el proyecto de esa ruta; si no está registrado, registralo con add_repository (path).",
-        "Después usá create_session con ese project_id, workspace_type \"worktree\", name \"" + sessionName + "\", coordinate_with_creator true y un kickoff.prompt breve que diga que es una sesión de desarrollo de Fullstacker sobre ese repo y que espere instrucciones.",
+        "Después usá create_session con ese project_id, workspace_type \"worktree\", name \"" + sessionName + "\", coordinate_with_creator true y un kickoff.prompt breve que diga que es una sesión de desarrollo de Fullstacker sobre ese repo, que su carpeta de trabajo para notas y archivos auxiliares es \"" + folder + "\" (ya existe) y que espere instrucciones.",
         "No hagas commits, push ni otros cambios. Al terminar, informá en una línea el nombre de la sesión creada.",
     ].join("\n");
     await session.send({ prompt });
-    return { requested: true, repo: repo.name };
+    return { requested: true, repo: repo.name, folder };
+}
+
+function devFolderPath() {
+    return join(getWorkspaceRoot({}), "En curso", "DEV-Fullstacker");
+}
+
+function ensureDevFolder() {
+    const folder = devFolderPath();
+    mkdirSync(folder, { recursive: true });
+    return folder;
+}
+
+function getDevFolders() {
+    const root = ensureDevFolder();
+    const subfolders = readdirSync(root, { withFileTypes: true })
+        .filter((d) => d.isDirectory())
+        .map((d) => ({ name: d.name, path: join(root, d.name) }))
+        .sort((a, b) => b.name.localeCompare(a.name));
+    return { root, subfolders };
+}
+
+function openFolder(path) {
+    const target = resolve(String(path ?? ""));
+    const workspace = getWorkspaceRoot({});
+    const inside = target.toLowerCase() === workspace.toLowerCase()
+        || target.toLowerCase().startsWith(workspace.toLowerCase() + "\\");
+    if (!inside || !existsSync(target)) {
+        throw new HttpError(400, "La carpeta no existe o está fuera del Workspace.");
+    }
+    spawn("explorer.exe", [target], { windowsHide: true, stdio: "ignore", detached: true }).unref();
 }
 function describeShipJob() {
     return shipJob && { running: shipJob.running, exitCode: shipJob.exitCode, message: shipJob.message, startedAtUtc: shipJob.startedAtUtc, output: shipJob.output };
@@ -693,6 +728,12 @@ async function handleRequest(request, response, entry) {
         const sessionMatch = /^\/api\/proa-tasks\/([^/]+)\/(launch-session|open-session)$/.exec(requestUrl.pathname);
         if (requestUrl.pathname === "/api/dev/launch-session") {
             sendJson(response, 202, await requestDevSubsession(entry.session, String(body?.repo ?? ""), body?.purpose));
+            return;
+        }
+
+        if (requestUrl.pathname === "/api/open-folder") {
+            openFolder(body?.path);
+            sendJson(response, 200, { opened: true });
             return;
         }
 
